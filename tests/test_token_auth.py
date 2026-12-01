@@ -264,3 +264,36 @@ async def test_set_wan_health_check_keeps_method_and_applies(token_api: PeplinkA
 async def test_set_wan_health_check_needs_a_change(token_api: PeplinkAPI) -> None:
     with pytest.raises(ValueError):
         await token_api.set_wan_health_check(1)
+
+
+async def test_mbps_rates_convert_upload_too(token_api: PeplinkAPI) -> None:
+    traffic = load(BR1_MINI, "cgi.status.traffic")
+    traffic["response"]["bandwidth"]["unit"] = "Mbps"
+    with aioresponses() as m:
+        grant(m)
+        m.get(cgi("status.traffic"), payload=traffic)
+        stats = {s["wan_id"]: s for s in (await token_api.get_traffic_stats())["stats"]}
+    overall = traffic["response"]["bandwidth"]["1"]["overall"]
+    assert stats["1"]["rx_rate"] == overall["download"] * 1_000_000
+    assert stats["1"]["tx_rate"] == overall["upload"] * 1_000_000
+
+
+async def test_rejected_admin_login_raises(admin_api: PeplinkAPI) -> None:
+    with aioresponses() as m:
+        m.post(f"{BASE}/api/login",
+               payload={"stat": "fail", "code": 401, "message": "Invalid username or password"})
+        with pytest.raises(PeplinkAuthFailed):
+            await admin_api.connect()
+
+
+@pytest.mark.parametrize("login", [
+    {"status": 503},
+    {"payload": {"stat": "fail", "code": 500, "message": "Internal Error"}},
+    {"exception": aiohttp.ClientConnectionError("unreachable")},
+])
+async def test_unreachable_or_busy_admin_login_is_not_auth_failure(
+    admin_api: PeplinkAPI, login: dict
+) -> None:
+    with aioresponses() as m:
+        m.post(f"{BASE}/api/login", **login)
+        assert await admin_api.connect() is False

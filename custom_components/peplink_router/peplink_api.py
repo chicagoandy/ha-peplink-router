@@ -277,16 +277,20 @@ class PeplinkAPI:
             try:
                 async with session.post(login_url, json=login_data) as response:
                     if response.status == 401:
-                        _LOGGER.error("Failed to authenticate: 401 Unauthorized")
-                        return False
-                    
+                        raise PeplinkAuthFailed("The router rejected the admin login (401)")
+
                     response.raise_for_status()
-                    login_response = await response.json()
-                    
-                    # Check for successful login
-                    if login_response.get("stat") != "ok":
-                        _LOGGER.error("Failed to authenticate: %s", login_response.get("message", "Unknown error"))
-                        return False
+                    login_response = await response.json(content_type=None)
+
+                    # A rejected login raises (so the user is asked again); a busy
+                    # or failing router returns False (so the caller retries).
+                    if not isinstance(login_response, dict) or login_response.get("stat") != "ok":
+                        message = (login_response.get("message", "Unknown error")
+                                   if isinstance(login_response, dict) else login_response)
+                        if _is_temporary_failure(response.status, login_response):
+                            _LOGGER.warning("The router could not sign in right now (%s)", message)
+                            return False
+                        raise PeplinkAuthFailed(f"The router rejected the admin login: {message}")
                     
                     # Parse cookie from response
                     cookies = response.cookies
@@ -351,7 +355,7 @@ class PeplinkAPI:
             _LOGGER.error("Connection error (host unreachable): %s", e)
             self._connected = False
             return False
-        except aiohttp.ClientError as e:
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
             _LOGGER.error("Connection error: %s", e)
             self._connected = False
             return False
@@ -814,6 +818,7 @@ class PeplinkAPI:
                                 tx_rate = tx_rate * 1000  # Convert kbps to bps
                             elif bandwidth_unit == "Mbps":
                                 rx_rate = rx_rate * 1000 * 1000  # Convert Mbps to bps
+                                tx_rate = tx_rate * 1000 * 1000  # Convert Mbps to bps
                             
                             stats_entry = {
                                 "wan_id": wan_id_str,

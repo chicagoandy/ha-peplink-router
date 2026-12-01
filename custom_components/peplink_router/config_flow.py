@@ -68,8 +68,10 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
         session=session,
         verify_ssl=verify_ssl,
     )
+    # A rejected login raises PeplinkAuthFailed; False means the router could
+    # not be reached or is busy, which is not the user's credentials' fault.
     if not await admin.connect():
-        raise PeplinkAuthFailed
+        raise CannotConnect
     try:
         client_id, client_secret = await admin.get_or_create_api_client(API_CLIENT_NAME)
     except PeplinkCommandError as err:
@@ -83,7 +85,7 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
         client_id=client_id, client_secret=client_secret,
     )
     if not await api.connect():
-        raise PeplinkAuthFailed
+        raise CannotConnect
     device_name = None
     try:
         device_name = ((await api.get_device_info()) or {}).get("device_info", {}).get("name")
@@ -100,6 +102,10 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
 
 class ApiClientError(Exception):
     """The router would not create an API client (e.g. not an admin account)."""
+
+
+class CannotConnect(Exception):
+    """The router could not be reached, or answered with a temporary error."""
 
 
 class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -134,6 +140,8 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 info = await validate_input(self.hass, user_input)
             except PeplinkAuthFailed:
                 errors["base"] = "invalid_auth"
+            except CannotConnect:
+                errors["base"] = "cannot_connect"
             except ApiClientError:
                 errors["base"] = "api_client_failed"
             except PeplinkSSLError:
@@ -170,6 +178,8 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
             except PeplinkAuthFailed:
                 errors["base"] = "invalid_auth"
+            except CannotConnect:
+                errors["base"] = "cannot_connect"
             except ApiClientError:
                 errors["base"] = "api_client_failed"
             except PeplinkSSLError:
