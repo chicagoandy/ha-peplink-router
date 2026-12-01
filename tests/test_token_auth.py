@@ -297,3 +297,44 @@ async def test_unreachable_or_busy_admin_login_is_not_auth_failure(
     with aioresponses() as m:
         m.post(f"{BASE}/api/login", **login)
         assert await admin_api.connect() is False
+
+
+async def test_api_client_401_after_relogin_is_a_command_error(admin_api: PeplinkAPI) -> None:
+    """Issue: login works, but the router refuses to list or create API clients."""
+    from peplink_api import PeplinkCommandError, PeplinkUnauthorized
+
+    with aioresponses() as m:
+        m.post(f"{BASE}/api/login", payload={"stat": "ok"},
+               headers={"Set-Cookie": "bauth=c; Path=/api"}, repeat=True)
+        m.get(f"{BASE}/api/status", payload={"stat": "ok"}, repeat=True)
+        m.get(f"{BASE}/api/auth.client",
+              payload={"stat": "fail", "code": 403, "message": "Permission denied"})
+        m.post(f"{BASE}/api/auth.client", status=401,
+               payload={"stat": "fail", "code": 401, "message": "Unauthorized"}, repeat=True)
+        assert await admin_api.connect()
+        with pytest.raises(PeplinkUnauthorized) as caught:
+            await admin_api.get_or_create_api_client("Home Assistant")
+
+    assert isinstance(caught.value, PeplinkCommandError)  # config flow: api_client_failed
+    assert "Unauthorized" in str(caught.value) and "Permission denied" in str(caught.value)
+
+
+@pytest.mark.parametrize(("typed", "host"), [
+    ("192.168.1.1", "192.168.1.1"),
+    (" https://192.168.1.1/ ", "192.168.1.1"),
+    ("HTTP://router.lan:8443", "router.lan:8443"),
+    ("[fd00::1]:443", "[fd00::1]:443"),
+])
+def test_normalize_host_accepts_hosts_and_urls(typed: str, host: str) -> None:
+    from peplink_api import normalize_host
+
+    assert normalize_host(typed) == host
+
+
+@pytest.mark.parametrize("typed", ["", "https://", "192.168.1.1/admin", "ftp://192.168.1.1",
+                                   "admin@192.168.1.1", "192.168.1.1 x"])
+def test_normalize_host_rejects_garbage(typed: str) -> None:
+    from peplink_api import normalize_host
+
+    with pytest.raises(ValueError):
+        normalize_host(typed)

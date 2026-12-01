@@ -25,7 +25,8 @@
       "invalid_auth": "Invalid authentication",
       "unknown": "Unexpected error",
       "ssl_error": "SSL certificate error",
-      "api_client_failed": "The router would not create an API client. Use an admin account with read-write access (firmware 7.0 or later)."
+      "api_client_failed": "The router accepted the login but would not create an API client. Use an admin account with read-write access, not a read-only user (firmware 7.0 or later). The Home Assistant log has the router's answer.",
+      "invalid_host": "Enter the router's IP address or host name, optionally with a port (for example 192.168.1.1 or router.lan:8443), without a path."
     },
     "abort": {
       "already_configured": "Device is already configured",
