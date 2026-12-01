@@ -158,7 +158,12 @@ async def _async_replace_admin_login(
         session=session,
         verify_ssl=verify_ssl,
     )
-    if not await admin.connect():
+    try:
+        connected = await admin.connect()
+    except PeplinkAuthFailed as err:
+        # The stored admin login was rejected: ask the user (reauth creates the client).
+        raise ConfigEntryAuthFailed(f"The stored admin login was rejected: {err}") from err
+    if not connected:
         raise ConfigEntryNotReady("Router not reachable to create its API client")
     try:
         client_id, client_secret = await admin.get_or_create_api_client(API_CLIENT_NAME)
