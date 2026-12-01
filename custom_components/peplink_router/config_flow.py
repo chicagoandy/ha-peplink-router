@@ -28,7 +28,13 @@ from .const import (
     DEFAULT_POLL_FREQUENCY,
 )
 from . import clients as client_util
-from .peplink_api import PeplinkAPI, PeplinkAuthFailed, PeplinkCommandError, PeplinkSSLError
+from .peplink_api import (
+    PeplinkAPI,
+    PeplinkAuthFailed,
+    PeplinkCommandError,
+    PeplinkSSLError,
+    normalize_host,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,7 +58,10 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
     client's ID and secret, never the admin password. Returns the entry
     title and the data to store.
     """
-    host = data[CONF_HOST]
+    try:
+        host = normalize_host(data[CONF_HOST])
+    except ValueError as err:
+        raise InvalidHost from err
     verify_ssl = data.get(CONF_VERIFY_SSL, True)
     session = async_get_clientsession(hass, verify_ssl=verify_ssl)
 
@@ -70,6 +79,9 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
     try:
         client_id, client_secret = await admin.get_or_create_api_client(API_CLIENT_NAME)
     except PeplinkCommandError as err:
+        # Signed in, but the router refused the API client: log its answer,
+        # the form can only show a fixed message.
+        _LOGGER.warning("Peplink %s would not give an API client: %s", host, err)
         raise ApiClientError from err
     finally:
         await admin.logout()
@@ -88,6 +100,7 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
         _LOGGER.debug("Could not read the router name: %s", err)
 
     stored = {k: v for k, v in data.items() if k not in (CONF_USERNAME, CONF_PASSWORD)}
+    stored[CONF_HOST] = host
     stored.update({CONF_CLIENT_ID: client_id, CONF_CLIENT_SECRET: client_secret})
     return {
         "title": device_name or f"Peplink Router ({host})",
@@ -97,6 +110,10 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
 
 class ApiClientError(Exception):
     """The router would not create an API client (e.g. not an admin account)."""
+
+
+class InvalidHost(Exception):
+    """The host field is not a host name or IP address (optionally with a port)."""
 
 
 class CannotConnect(Exception):
@@ -135,6 +152,8 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 info = await validate_input(self.hass, user_input)
             except PeplinkAuthFailed:
                 errors["base"] = "invalid_auth"
+            except InvalidHost:
+                errors["base"] = "invalid_host"
             except CannotConnect:
                 errors["base"] = "cannot_connect"
             except ApiClientError:
@@ -173,6 +192,8 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 )
             except PeplinkAuthFailed:
                 errors["base"] = "invalid_auth"
+            except InvalidHost:
+                errors["base"] = "invalid_host"
             except CannotConnect:
                 errors["base"] = "cannot_connect"
             except ApiClientError:

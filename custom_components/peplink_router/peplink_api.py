@@ -33,6 +33,32 @@ class PeplinkCommandError(Exception):
     """The router rejected a configuration change or command."""
 
 
+class PeplinkUnauthorized(PeplinkCommandError):
+    """The router still answered 401 after signing in again.
+
+    The sign-in itself worked, so the account (or API client) lacks the right
+    for this request, e.g. an admin login that may not manage API clients.
+    """
+
+
+def normalize_host(text: str) -> str:
+    """The router address as host[:port], from what a user typed.
+
+    Accepts "192.168.1.1", "router.lan:8443" or a pasted URL such as
+    "https://192.168.1.1/" (scheme and trailing slash are dropped). Raises
+    ValueError for anything else (a path, spaces, a non-HTTP scheme).
+    """
+    host = (text or "").strip()
+    if "://" in host:
+        scheme, host = host.split("://", 1)
+        if scheme.lower() not in ("http", "https"):
+            raise ValueError(f"Unsupported scheme: {scheme}")
+    host = host.rstrip("/")
+    if not host or any(c in host for c in "/?#@ 	"):
+        raise ValueError(f"Not a host name or IP address: {text!r}")
+    return host
+
+
 MIN_PRIORITY = 1
 MAX_PRIORITY = 4
 ROUTING_MODES = ("NAT", "IP Forwarding")
@@ -197,17 +223,24 @@ class PeplinkAPI:
         clients on the router, where they can't be seen or removed in the UI.
         Needs the admin login. Returns (client_id, client_secret).
         """
+        list_error: PeplinkCommandError | None = None
         try:
             existing = await self.list_api_clients()
         except PeplinkCommandError as err:
             _LOGGER.debug("Could not list API clients (%s); creating one", err)
-            existing = []
+            list_error, existing = err, []
         for client in existing:
             if (client.get("name") == name and client.get("scope") == "api"
                     and client.get("clientId") and client.get("clientSecret")):
                 _LOGGER.debug("Reusing the existing '%s' API client", name)
                 return client["clientId"], client["clientSecret"]
-        return await self.create_api_client(name)
+        try:
+            return await self.create_api_client(name)
+        except PeplinkCommandError as err:
+            if list_error is None:
+                raise
+            # Both failed: report both router answers, they tell why.
+            raise type(err)(f"{err} (listing clients also failed: {list_error})") from err
 
     async def create_api_client(self, name: str = "Home Assistant") -> tuple[str, str]:
         """Create a read-write API client on the router (needs the admin login).
@@ -396,7 +429,10 @@ class PeplinkAPI:
             url, headers = self._with_auth(base)
             async with session.request(method, url, json=data, headers=headers) as response:
                 if response.status == 401:
-                    return 401, None
+                    try:
+                        return 401, await response.json(content_type=None)
+                    except ValueError:
+                        return 401, None
                 response.raise_for_status()
                 return response.status, await response.json(content_type=None)
 
@@ -417,7 +453,12 @@ class PeplinkAPI:
                     raise Exception("Failed to reconnect, unauthorized (code: 401)")
                 result = await _send()
                 if _unauthorized(result):
-                    raise Exception("Unauthorized (code: 401) after signing in again")
+                    body = result[1]
+                    message = body.get("message") if isinstance(body, dict) else None
+                    raise PeplinkUnauthorized(
+                        f"{endpoint.split('?')[0]}: unauthorized (401) after signing in again"
+                        + (f": {message}" if message else "")
+                    )
             return result[1]
         except aiohttp.ClientError as e:
             _LOGGER.error("API request error: %s", self._redact(e))
