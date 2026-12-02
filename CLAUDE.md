@@ -32,6 +32,10 @@ PEPLINK_VERIFY_SSL=false
 
 Test output (raw JSON responses from each API endpoint) is saved to `tests/output/`.
 
+## Releasing
+
+Publish a GitHub release with a version tag (e.g. `v1.0.0`). `.github/workflows/release.yaml` writes the tag (without the `v`) into `manifest.json`, zips `custom_components/peplink_router` and attaches `peplink_router.zip` to the release; `hacs.json` (`zip_release`) makes HACS install that zip. So the `version` in `manifest.json` on `main` is not what users see, and doesn't need bumping by hand.
+
 ## Architecture
 
 ### Data Flow
