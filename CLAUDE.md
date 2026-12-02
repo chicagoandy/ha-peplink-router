@@ -38,14 +38,15 @@ Test output (raw JSON responses from each API endpoint) is saved to `tests/outpu
 
 `PeplinkAPI` (peplink_api.py) → `PeplinkDataUpdateCoordinator` (__init__.py) → platform entities (sensor.py, binary_sensor.py, device_tracker.py)
 
-The coordinator calls five API methods in parallel via `asyncio.gather`:
+The coordinator calls six API methods in parallel via `asyncio.gather`:
 1. `get_wan_status()` → WAN connection info
 2. `get_clients()` → connected client devices
 3. `get_system_info()` → web-UI call returning device info (model, serial, name) and system time (hourly; cached between reads, retried after 5 min on failure)
 4. `get_traffic_stats()` → per-WAN bandwidth rates
 5. `get_location()` → GPS data from documented `/api/info.location` (returns `gps: false` if the router has no GPS)
+6. `get_bandwidth_allowance()` → Bandwidth Allowance Monitor from documented `/api/status.wan.connection.allowance` (every 5 min, `ALLOWANCE_INTERVAL`; optional), parsed by `allowance.parse` into `{wan_id: {sim_id or "": monitor}}`; `PeplinkAllowanceSensor` (usage, limit, % used, next reset date) per enabled monitor
 
-All coordinator data is stored under `hass.data[DOMAIN][entry_id]["coordinator"].data` as a flat dict with keys: `wan_status`, `clients`, `traffic_stats`, `device_info`, `system_time`, `location_info`.
+All coordinator data is stored under `hass.data[DOMAIN][entry_id]["coordinator"].data` as a flat dict with keys: `wan_status`, `clients`, `traffic_stats`, `device_info`, `system_time`, `location_info`, `allowance`.
 
 ### API Layer (peplink_api.py)
 
