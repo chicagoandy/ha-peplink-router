@@ -37,7 +37,7 @@ from .const import (
     DEFAULT_POLL_FREQUENCY,
     SCAN_INTERVAL,
 )
-from .peplink_api import PeplinkAPI, PeplinkAuthFailed, PeplinkCommandError
+from .peplink_api import PeplinkAPI, PeplinkAuthFailed, PeplinkCommandError, router_unique_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,6 +99,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         await coordinator.async_load_known_clients()
         await coordinator.async_config_entry_first_refresh()
+        _async_set_unique_id(hass, entry, coordinator.serial_number)
 
         hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
             "coordinator": coordinator,
@@ -145,6 +146,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception as err:
         _LOGGER.exception("Error setting up Peplink integration")
         raise ConfigEntryNotReady(f"Failed to connect: {err}") from err
+
+
+@callback
+def _async_set_unique_id(hass: HomeAssistant, entry: ConfigEntry, serial: Any) -> None:
+    """Give entries added before unique IDs existed the router's serial number.
+
+    Skipped when the serial is unknown, or when another entry already has it
+    (the same router added twice): that one is left for the user to remove.
+    """
+    unique_id = router_unique_id(serial)
+    if entry.unique_id or not unique_id:
+        return
+    if any(
+        other.unique_id == unique_id
+        for other in hass.config_entries.async_entries(DOMAIN)
+        if other.entry_id != entry.entry_id
+    ):
+        _LOGGER.warning("Router %s is set up more than once; remove the extra entry", unique_id)
+        return
+    hass.config_entries.async_update_entry(entry, unique_id=unique_id)
 
 
 async def _async_replace_admin_login(

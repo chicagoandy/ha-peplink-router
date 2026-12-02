@@ -58,6 +58,15 @@ def api_client_choice(
     return (name or "").strip() or default_name, client_id, client_secret
 
 
+def router_unique_id(serial: Any) -> str | None:
+    """The router's serial number as a config entry unique ID (None if unknown).
+
+    Upper-cased and trimmed so the same router always gives the same ID.
+    """
+    text = str(serial).strip().upper() if serial is not None else ""
+    return text or None
+
+
 def normalize_host(text: str) -> str:
     """The router address as host[:port], from what a user typed.
 
