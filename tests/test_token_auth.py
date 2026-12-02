@@ -338,3 +338,34 @@ def test_normalize_host_rejects_garbage(typed: str) -> None:
 
     with pytest.raises(ValueError):
         normalize_host(typed)
+
+
+@pytest.mark.parametrize(("fields", "expected"), [
+    ((None, None, None), ("Home Assistant", None, None)),
+    (("  ", "", ""), ("Home Assistant", None, None)),
+    ((" HA ", None, None), ("HA", None, None)),
+    (("ignored", " cid ", " sec "), ("ignored", "cid", "sec")),
+])
+def test_api_client_choice(fields: tuple, expected: tuple) -> None:
+    from peplink_api import api_client_choice
+
+    assert api_client_choice(*fields, "Home Assistant") == expected
+
+
+@pytest.mark.parametrize("fields", [(None, "cid", None), (None, "", "sec")])
+def test_api_client_choice_needs_both_id_and_secret(fields: tuple) -> None:
+    from peplink_api import api_client_choice
+
+    with pytest.raises(ValueError):
+        api_client_choice(*fields, "Home Assistant")
+
+
+async def test_reuses_client_by_custom_name(admin_api: PeplinkAPI) -> None:
+    """Issue #1: the router refuses a second client, so reuse the existing "HA" one."""
+    with aioresponses() as m:
+        admin_router(m, {"stat": "ok", "response": [
+            {"name": "HA", "clientId": "ha-id", "clientSecret": "ha-sec", "scope": "api"},
+        ]})
+        assert await admin_api.connect()
+        assert await admin_api.get_or_create_api_client("HA") == ("ha-id", "ha-sec")
+        assert not created(m)

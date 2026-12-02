@@ -41,6 +41,23 @@ class PeplinkUnauthorized(PeplinkCommandError):
     """
 
 
+def api_client_choice(
+    name: str | None, client_id: str | None, client_secret: str | None, default_name: str
+) -> tuple[str, str | None, str | None]:
+    """The API client to use, from the config flow's Advanced fields.
+
+    Returns (name, client_id, client_secret). With an ID and secret, those are
+    used as they are and the admin login is not needed; otherwise the client
+    with this name (default_name when empty) is reused or created. Raises
+    ValueError when only one of ID and secret is given.
+    """
+    client_id = (client_id or "").strip() or None
+    client_secret = (client_secret or "").strip() or None
+    if bool(client_id) != bool(client_secret):
+        raise ValueError("Give both the client ID and the client secret, or neither")
+    return (name or "").strip() or default_name, client_id, client_secret
+
+
 def normalize_host(text: str) -> str:
     """The router address as host[:port], from what a user typed.
 

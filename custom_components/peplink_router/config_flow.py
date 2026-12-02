@@ -9,7 +9,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_USERNAME, CONF_PASSWORD, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResult
+from homeassistant.data_entry_flow import FlowResult, section
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.selector import (
@@ -22,10 +22,12 @@ from .const import (
     DOMAIN,
     API_CLIENT_NAME,
     CONF_CLIENT_ID,
+    CONF_CLIENT_NAME,
     CONF_CLIENT_SECRET,
     CONF_POLL_FREQUENCY,
     CONF_TRACKED_CLIENTS,
     DEFAULT_POLL_FREQUENCY,
+    SECTION_ADVANCED,
 )
 from . import clients as client_util
 from .peplink_api import (
@@ -33,65 +35,96 @@ from .peplink_api import (
     PeplinkAuthFailed,
     PeplinkCommandError,
     PeplinkSSLError,
+    api_client_choice,
     normalize_host,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-STEP_USER_DATA_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_HOST): str,
-        vol.Required(CONF_USERNAME): str,
-        vol.Required(CONF_PASSWORD): str,
-        vol.Optional(CONF_VERIFY_SSL, default=True): bool,
-        vol.Optional(CONF_POLL_FREQUENCY, default=DEFAULT_POLL_FREQUENCY): vol.All(
-            vol.Coerce(int), vol.Range(min=1, max=300)
+def _advanced_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Advanced: which API client to use (name to reuse/create, or ID and secret)."""
+    return vol.Schema({
+        vol.Optional(
+            CONF_CLIENT_NAME, default=defaults.get(CONF_CLIENT_NAME) or API_CLIENT_NAME
+        ): str,
+        vol.Optional(
+            CONF_CLIENT_ID, description={"suggested_value": defaults.get(CONF_CLIENT_ID)}
+        ): str,
+        vol.Optional(CONF_CLIENT_SECRET): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
         ),
-    }
-)
+    })
+
+
+def _advanced_section(defaults: dict[str, Any]) -> section:
+    """Collapsed unless something other than the default name was entered."""
+    changed = defaults.get(CONF_CLIENT_ID) or defaults.get(CONF_CLIENT_SECRET) or (
+        (defaults.get(CONF_CLIENT_NAME) or API_CLIENT_NAME) != API_CLIENT_NAME
+    )
+    return section(_advanced_schema(defaults), {"collapsed": not changed})
 
 
 async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
-    """Sign in with the admin login once and create an API client.
+    """Get the API client Home Assistant will use, and check it works.
 
-    The admin login is only used here: Home Assistant stores the new API
-    client's ID and secret, never the admin password. Returns the entry
-    title and the data to store.
+    By default the admin login is used once to reuse or create the API client
+    named in Advanced ("Home Assistant"). With a client ID and secret under
+    Advanced, those are used as they are and no admin login is needed.
+    Home Assistant stores only the client's ID and secret, never the admin
+    password. Returns the entry title and the data to store.
     """
     try:
         host = normalize_host(data[CONF_HOST])
     except ValueError as err:
         raise InvalidHost from err
+    advanced = data.get(SECTION_ADVANCED) or {}
+    try:
+        client_name, client_id, client_secret = api_client_choice(
+            advanced.get(CONF_CLIENT_NAME), advanced.get(CONF_CLIENT_ID),
+            advanced.get(CONF_CLIENT_SECRET), API_CLIENT_NAME,
+        )
+    except ValueError as err:
+        raise ClientCredentialsIncomplete from err
+    manual = client_id is not None
     verify_ssl = data.get(CONF_VERIFY_SSL, True)
     session = async_get_clientsession(hass, verify_ssl=verify_ssl)
 
-    admin = PeplinkAPI(
-        host=host,
-        username=data[CONF_USERNAME],
-        password=data[CONF_PASSWORD],
-        session=session,
-        verify_ssl=verify_ssl,
-    )
-    # A rejected login raises PeplinkAuthFailed; False means the router could
-    # not be reached or is busy, which is not the user's credentials' fault.
-    if not await admin.connect():
-        raise CannotConnect
-    try:
-        client_id, client_secret = await admin.get_or_create_api_client(API_CLIENT_NAME)
-    except PeplinkCommandError as err:
-        # Signed in, but the router refused the API client: log its answer,
-        # the form can only show a fixed message.
-        _LOGGER.warning("Peplink %s would not give an API client: %s", host, err)
-        raise ApiClientError from err
-    finally:
-        await admin.logout()
+    if not manual:
+        if not data.get(CONF_USERNAME) or not data.get(CONF_PASSWORD):
+            raise AdminLoginRequired
+        admin = PeplinkAPI(
+            host=host,
+            username=data[CONF_USERNAME],
+            password=data[CONF_PASSWORD],
+            session=session,
+            verify_ssl=verify_ssl,
+        )
+        # A rejected login raises PeplinkAuthFailed; False means the router could
+        # not be reached or is busy, which is not the user's credentials' fault.
+        if not await admin.connect():
+            raise CannotConnect
+        try:
+            client_id, client_secret = await admin.get_or_create_api_client(client_name)
+        except PeplinkCommandError as err:
+            # Signed in, but the router refused the API client: log its answer,
+            # the form can only show a fixed message.
+            _LOGGER.warning("Peplink %s would not give an API client: %s", host, err)
+            raise ApiClientError from err
+        finally:
+            await admin.logout()
 
-    # Check the new client works, and read the router's name with it.
+    # Check the client works, and read the router's name with it.
     api = PeplinkAPI(
         host=host, session=session, verify_ssl=verify_ssl,
         client_id=client_id, client_secret=client_secret,
     )
-    if not await api.connect():
+    try:
+        connected = await api.connect()
+    except PeplinkAuthFailed as err:
+        if manual:
+            raise InvalidClient from err
+        raise
+    if not connected:
         raise CannotConnect
     device_name = None
     try:
@@ -99,9 +132,15 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
     except Exception as err:  # noqa: BLE001 - the name is only a nicety
         _LOGGER.debug("Could not read the router name: %s", err)
 
-    stored = {k: v for k, v in data.items() if k not in (CONF_USERNAME, CONF_PASSWORD)}
+    stored = {
+        k: v for k, v in data.items()
+        if k not in (CONF_USERNAME, CONF_PASSWORD, SECTION_ADVANCED)
+    }
     stored[CONF_HOST] = host
     stored.update({CONF_CLIENT_ID: client_id, CONF_CLIENT_SECRET: client_secret})
+    if not manual:
+        # Reauth reuses or recreates the client under the same name.
+        stored[CONF_CLIENT_NAME] = client_name
     return {
         "title": device_name or f"Peplink Router ({host})",
         "data": stored,
@@ -120,6 +159,44 @@ class CannotConnect(Exception):
     """The router could not be reached, or answered with a temporary error."""
 
 
+class AdminLoginRequired(Exception):
+    """No admin login, and no client ID and secret under Advanced."""
+
+
+class ClientCredentialsIncomplete(Exception):
+    """Only one of client ID and client secret was given."""
+
+
+class InvalidClient(Exception):
+    """The router rejected the client ID and secret entered under Advanced."""
+
+
+async def _async_validate(hass: HomeAssistant, data: dict[str, Any], errors: dict[str, str]):
+    """validate_input, with failures turned into form errors (None on failure)."""
+    try:
+        return await validate_input(hass, data)
+    except PeplinkAuthFailed:
+        errors["base"] = "invalid_auth"
+    except InvalidHost:
+        errors["base"] = "invalid_host"
+    except AdminLoginRequired:
+        errors["base"] = "admin_login_required"
+    except ClientCredentialsIncomplete:
+        errors["base"] = "client_credentials_incomplete"
+    except InvalidClient:
+        errors["base"] = "invalid_client"
+    except CannotConnect:
+        errors["base"] = "cannot_connect"
+    except ApiClientError:
+        errors["base"] = "api_client_failed"
+    except PeplinkSSLError:
+        errors["base"] = "ssl_error"
+    except Exception:  # pylint: disable=broad-except
+        _LOGGER.exception("Unexpected exception")
+        errors["base"] = "unknown"
+    return None
+
+
 class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Peplink Router."""
 
@@ -130,42 +207,25 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
+        if user_input is not None:
+            info = await _async_validate(self.hass, user_input, errors)
+            if info is not None:
+                return self.async_create_entry(title=info["title"], data=info["data"])
 
-        # Use user_input as defaults if provided, otherwise empty dict
+        # Show the form again with what was entered (never the passwords).
         defaults = user_input or {}
-        
-        # Create a dynamic schema that uses the previous input as defaults
         schema = vol.Schema({
             vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, "")): str,
-            vol.Required(CONF_USERNAME, default=defaults.get(CONF_USERNAME, "")): str,
-            vol.Required(CONF_PASSWORD): TextSelector(
+            vol.Optional(CONF_USERNAME, default=defaults.get(CONF_USERNAME, "admin")): str,
+            vol.Optional(CONF_PASSWORD): TextSelector(
                 TextSelectorConfig(type=TextSelectorType.PASSWORD)
             ),
             vol.Optional(CONF_VERIFY_SSL, default=defaults.get(CONF_VERIFY_SSL, False)): bool,
             vol.Optional(CONF_POLL_FREQUENCY, default=defaults.get(CONF_POLL_FREQUENCY, DEFAULT_POLL_FREQUENCY)): vol.All(
                 vol.Coerce(int), vol.Range(min=1, max=300)
             ),
+            vol.Required(SECTION_ADVANCED): _advanced_section(defaults.get(SECTION_ADVANCED) or {}),
         })
-
-        if user_input is not None:
-            try:
-                info = await validate_input(self.hass, user_input)
-            except PeplinkAuthFailed:
-                errors["base"] = "invalid_auth"
-            except InvalidHost:
-                errors["base"] = "invalid_host"
-            except CannotConnect:
-                errors["base"] = "cannot_connect"
-            except ApiClientError:
-                errors["base"] = "api_client_failed"
-            except PeplinkSSLError:
-                errors["base"] = "ssl_error"
-            except Exception:  # pylint: disable=broad-except
-                _LOGGER.exception("Unexpected exception")
-                errors["base"] = "unknown"
-            else:
-                return self.async_create_entry(title=info["title"], data=info["data"])
-
         return self.async_show_form(
             step_id="user", data_schema=schema, errors=errors
         )
@@ -177,50 +237,44 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Ask for the admin login once to create a new API client."""
+        """Ask for the admin login (or a client ID and secret) to get a working client."""
         entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         errors: dict[str, str] = {}
         if user_input is not None:
-            try:
-                info = await validate_input(
-                    self.hass,
-                    {
-                        CONF_HOST: entry.data[CONF_HOST],
-                        CONF_VERIFY_SSL: {**entry.data, **entry.options}.get(CONF_VERIFY_SSL, True),
-                        **user_input,
-                    },
-                )
-            except PeplinkAuthFailed:
-                errors["base"] = "invalid_auth"
-            except InvalidHost:
-                errors["base"] = "invalid_host"
-            except CannotConnect:
-                errors["base"] = "cannot_connect"
-            except ApiClientError:
-                errors["base"] = "api_client_failed"
-            except PeplinkSSLError:
-                errors["base"] = "ssl_error"
-            except Exception:  # pylint: disable=broad-except
-                _LOGGER.exception("Unexpected exception")
-                errors["base"] = "unknown"
-            else:
+            info = await _async_validate(
+                self.hass,
+                {
+                    CONF_HOST: entry.data[CONF_HOST],
+                    CONF_VERIFY_SSL: {**entry.data, **entry.options}.get(CONF_VERIFY_SSL, True),
+                    **user_input,
+                },
+                errors,
+            )
+            if info is not None:
                 data = {
-                    k: v for k, v in entry.data.items() if k not in (CONF_USERNAME, CONF_PASSWORD)
+                    k: v for k, v in entry.data.items()
+                    if k not in (CONF_USERNAME, CONF_PASSWORD, CONF_CLIENT_NAME)
                 }
-                data[CONF_CLIENT_ID] = info["data"][CONF_CLIENT_ID]
-                data[CONF_CLIENT_SECRET] = info["data"][CONF_CLIENT_SECRET]
+                for key in (CONF_CLIENT_ID, CONF_CLIENT_SECRET, CONF_CLIENT_NAME):
+                    if key in info["data"]:
+                        data[key] = info["data"][key]
                 self.hass.config_entries.async_update_entry(entry, data=data)
                 await self.hass.config_entries.async_reload(entry.entry_id)
                 return self.async_abort(reason="reauth_successful")
 
+        defaults = user_input or {}
+        advanced = defaults.get(SECTION_ADVANCED) or {
+            CONF_CLIENT_NAME: entry.data.get(CONF_CLIENT_NAME, API_CLIENT_NAME)
+        }
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_USERNAME, default="admin"): str,
-                    vol.Required(CONF_PASSWORD): TextSelector(
+                    vol.Optional(CONF_USERNAME, default=defaults.get(CONF_USERNAME, "admin")): str,
+                    vol.Optional(CONF_PASSWORD): TextSelector(
                         TextSelectorConfig(type=TextSelectorType.PASSWORD)
                     ),
+                    vol.Required(SECTION_ADVANCED): _advanced_section(advanced),
                 }
             ),
             description_placeholders={"host": entry.data[CONF_HOST]},

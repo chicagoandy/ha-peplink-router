@@ -11,6 +11,8 @@ CONF_POLL_FREQUENCY = "poll_frequency"
 CONF_CLIENT_ID = "client_id"
 CONF_CLIENT_SECRET = "client_secret"
 API_CLIENT_NAME = "Home Assistant"  # name of the API client created on the router
+CONF_CLIENT_NAME = "client_name"  # API client to reuse or create (config flow, Advanced)
+SECTION_ADVANCED = "advanced"  # collapsed config-flow section: client name or ID/secret
 
 # Defaults
 DEFAULT_PORT = 443

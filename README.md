@@ -90,13 +90,16 @@ Monitor and control a Peplink / Pepwave router from Home Assistant over its loca
    - **Username** and **Password**: an admin login for your Peplink router (used once, not stored)
    - **Verify SSL** (optional): Disable this if your router uses a self-signed certificate
    - **Polling Frequency** (optional): How often to poll the router for updates (in seconds, default: 5)
+   - **Advanced** (collapsed, optional):
+     - **API client name**: the client to reuse or create (default "Home Assistant"). Some routers refuse to add a second API client; if yours already has one (for example "HA", used by a REST sensor), enter its name to reuse it
+     - **Client ID** and **Client secret**: use an existing client directly. The admin login is then not needed. A read-only client shows data but can't run the controls
 4. Click "Submit"
 
 ### How Home Assistant signs in
 
 Setup uses your admin login once to create an **API client** named "Home Assistant" on the router (or reuse the one already there), then signs out. Home Assistant stores only that client's ID and secret, never your admin password. It uses them to get short-lived access tokens (48 hours on current firmware), held in memory and renewed automatically.
 
-- **One client, reused:** setup, signing in again and retries all reuse the router's existing read-write "Home Assistant" client, so clients don't pile up. This matters because the router's web UI doesn't show API clients; only the API can list or remove them (`GET /api/auth.client`, and `POST /api/auth.client` with `{"action": "remove", "clientId": "..."}`, both with an admin login).
+- **One client, reused:** setup, signing in again and retries all reuse the router's existing read-write "Home Assistant" client (or the name set under Advanced), so clients don't pile up. This matters because the router's web UI doesn't show API clients; only the API can list or remove them (`GET /api/auth.client`, and `POST /api/auth.client` with `{"action": "remove", "clientId": "..."}`, both with an admin login).
 - **To revoke access**, remove the "Home Assistant" API client with the API call above. Home Assistant then asks you to sign in again (Settings → Devices & services → Peplink Router), which creates a new client.
 - **Entries set up before 1.0.0-beta7** stored the admin login. The first time a newer version starts, it creates the API client with that login and deletes the stored password.
 - **Removing the integration** leaves the API client on the router (removing one needs the admin login). Adding the integration again reuses it.

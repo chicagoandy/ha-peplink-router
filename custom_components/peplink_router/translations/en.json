@@ -3,21 +3,53 @@
     "step": {
       "user": {
         "title": "Connect to Peplink Router",
-        "description": "Your admin login is used once to create an API client named \"Home Assistant\" on the router. Home Assistant keeps only that client's ID and secret, never your password. Remove the client on the router to revoke access.",
+        "description": "Your admin login is used once to reuse or create an API client named \"Home Assistant\" on the router. Home Assistant keeps only that client's ID and secret, never your password. Remove the client on the router to revoke access. Under Advanced you can pick another client name or enter a client ID and secret instead.",
         "data": {
           "host": "IP Address",
           "username": "Username",
           "password": "Password",
           "verify_ssl": "Verify SSL Certificate",
           "poll_frequency": "Polling Frequency"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "description": "Leave these alone unless setup fails. Use a different client name to reuse an API client that already exists on the router (some routers refuse to add a second one). Or enter the client ID and secret of an existing read-write client: the admin login is then not needed.",
+            "data": {
+              "client_name": "API client name",
+              "client_id": "Client ID",
+              "client_secret": "Client secret"
+            },
+            "data_description": {
+              "client_name": "Reused if a read-write client with this name exists, otherwise created.",
+              "client_id": "Leave empty to use the admin login. A read-only client can show data but not run the controls.",
+              "client_secret": "Needed together with the client ID."
+            }
+          }
         }
       },
       "reauth_confirm": {
         "title": "Sign in to the Peplink router again",
-        "description": "The router no longer accepts Home Assistant's API client at {host} (it may have been removed). Enter an admin login once to create a new one; the password is not stored.",
+        "description": "The router no longer accepts Home Assistant's API client at {host} (it may have been removed). Enter an admin login once to get a new one, or a client ID and secret under Advanced; the password is not stored.",
         "data": {
           "username": "Username",
           "password": "Password"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "description": "Leave these alone unless setup fails. Use a different client name to reuse an API client that already exists on the router (some routers refuse to add a second one). Or enter the client ID and secret of an existing read-write client: the admin login is then not needed.",
+            "data": {
+              "client_name": "API client name",
+              "client_id": "Client ID",
+              "client_secret": "Client secret"
+            },
+            "data_description": {
+              "client_name": "Reused if a read-write client with this name exists, otherwise created.",
+              "client_id": "Leave empty to use the admin login. A read-only client can show data but not run the controls.",
+              "client_secret": "Needed together with the client ID."
+            }
+          }
         }
       }
     },
@@ -27,7 +59,10 @@
       "ssl_error": "SSL certificate validation failed. Try disabling SSL verification.",
       "unknown": "Unexpected error",
       "api_client_failed": "The router accepted the login but would not create an API client. Use an admin account with read-write access, not a read-only user (firmware 7.0 or later). The Home Assistant log has the router's answer.",
-      "invalid_host": "Enter the router's IP address or host name, optionally with a port (for example 192.168.1.1 or router.lan:8443), without a path."
+      "invalid_host": "Enter the router's IP address or host name, optionally with a port (for example 192.168.1.1 or router.lan:8443), without a path.",
+      "admin_login_required": "Enter the admin username and password, or a client ID and secret under Advanced.",
+      "client_credentials_incomplete": "Enter both the client ID and the client secret, or leave both empty.",
+      "invalid_client": "The router rejected this client ID and secret."
     },
     "abort": {
       "already_configured": "Device is already configured",
