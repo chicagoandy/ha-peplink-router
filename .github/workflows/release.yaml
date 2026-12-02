@@ -1,0 +1,50 @@
+name: Release
+
+# When a release is published: write its tag into manifest.json (v1.0.0 ->
+# "1.0.0"), zip the integration and attach the zip to the release. HACS
+# installs that zip (hacs.json: zip_release), so the version Home Assistant
+# shows always matches the release.
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  zip:
+    name: Build release zip
+    runs-on: "ubuntu-latest"
+    permissions:
+      contents: write # upload the zip to the release
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      MANIFEST: custom_components/peplink_router/manifest.json
+    steps:
+      - uses: "actions/checkout@v7"
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Write the release version into manifest.json
+        run: |
+          version="${TAG#v}"
+          # Home Assistant needs a version it can parse, e.g. 1.0.0 or 1.1.0b1.
+          if ! [[ "$version" =~ ^[0-9]+(\.[0-9]+)*([.-]?[A-Za-z]+[0-9]*)?$ ]]; then
+            echo "::error::Tag '$TAG' is not a version (expected e.g. v1.0.0 or v1.1.0b1)"
+            exit 1
+          fi
+          jq --arg v "$version" '.version = $v' "$MANIFEST" > manifest.tmp
+          mv manifest.tmp "$MANIFEST"
+          echo "manifest.json version: $(jq -r .version "$MANIFEST")"
+
+      - name: Zip the integration
+        # The zip holds the integration's files at its root; HACS unpacks it
+        # into custom_components/peplink_router.
+        run: |
+          cd custom_components/peplink_router
+          zip -r "$GITHUB_WORKSPACE/peplink_router.zip" . -x "*__pycache__*"
+
+      - name: Attach the zip to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" peplink_router.zip --clobber --repo "$GITHUB_REPOSITORY"
