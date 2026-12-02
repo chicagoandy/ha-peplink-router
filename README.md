@@ -22,7 +22,7 @@ Monitor and control a Peplink / Pepwave router from Home Assistant over its loca
   - WAN IP Address (text sensor)
   - WAN Up Since (timestamp sensor)
   - Cellular WANs: signal (level, RSRP, RSRQ, SINR, RSSI), carrier, technology, band, active SIM, roaming, and **Modem Temperature** (°C, firmware 8.4.1+)
-  - **Bandwidth Allowance Monitor** (for each WAN, and each cellular SIM, with the monitor switched on in the router): **Allowance Usage** and **Allowance Limit** (shown in GB by default), **Allowance Used** (% of the limit) and **Allowance Reset** (the next reset date, from the router's start day). Read every 5 minutes; monitors switched on later appear after reloading the integration
+  - **Bandwidth Allowance Monitor** (for each WAN, and each cellular SIM, with the monitor switched on in the router): **Allowance Usage** and **Allowance Limit** (shown in GiB by default: the router counts 1 GB as 1024 MB, so a 200 GB limit reads 200 GiB), **Allowance Used** (% of the limit) and **Allowance Reset** (the next reset date, from the router's start day). Read every 5 minutes; monitors switched on later appear after reloading the integration
 - **Router Sensors**:
   - Serial Number (diagnostic sensor)
   - Device Name (diagnostic sensor)

@@ -16,7 +16,8 @@ import datetime
 from typing import Any
 
 # Router unit -> Home Assistant data-size unit (UnitOfInformation values).
-UNITS = {"KB": "kB", "MB": "MB", "GB": "GB", "TB": "TB"}
+# Peplink counts in powers of 1024: a 200 GB limit is stored as 204800 MB.
+UNITS = {"KB": "KiB", "MB": "MiB", "GB": "GiB", "TB": "TiB"}
 
 
 def parse(response: Any) -> dict[str, dict[str, dict[str, Any]]]:

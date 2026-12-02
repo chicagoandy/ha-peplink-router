@@ -934,8 +934,8 @@ ALLOWANCE_KINDS = {
 class PeplinkAllowanceSensor(CoordinatorEntity, SensorEntity):
     """One value of a WAN's (or a cellular SIM's) Bandwidth Allowance Monitor.
 
-    Usage and limit are data sizes in the router's unit (Home Assistant can
-    show them in GB); "used" is usage as a % of the limit; "reset" is the
+    Usage and limit are data sizes in the router's unit, which counts in
+    powers of 1024 (shown in GiB, so a 200 GB limit reads 200); "used" is usage as a % of the limit; "reset" is the
     next day the monthly cycle restarts, from the router's start day.
     Unavailable while the monitor is switched off on the router.
     """
@@ -964,7 +964,7 @@ class PeplinkAllowanceSensor(CoordinatorEntity, SensorEntity):
         self._attr_device_info = wan_device_info(coordinator, conn)
         if kind in ("usage", "limit"):
             self._attr_device_class = SensorDeviceClass.DATA_SIZE
-            self._attr_suggested_unit_of_measurement = UnitOfInformation.GIGABYTES
+            self._attr_suggested_unit_of_measurement = UnitOfInformation.GIBIBYTES
             self._attr_suggested_display_precision = 2
             if kind == "usage":
                 # Counts up through the cycle, back to 0 at the reset.

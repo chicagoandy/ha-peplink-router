@@ -55,7 +55,7 @@ def test_sim_label() -> None:
     assert allowance.sim_label("fusionSim") == "fusionSim"
 
 
-@pytest.mark.parametrize(("raw", "unit"), [("MB", "MB"), ("gb", "GB"), ("KB", "kB"), ("TB", "TB"),
+@pytest.mark.parametrize(("raw", "unit"), [("MB", "MiB"), ("gb", "GiB"), ("KB", "KiB"), ("TB", "TiB"),
                                            ("PB", None), (None, None)])
 def test_unit(raw, unit) -> None:
     assert allowance.unit({"unit": raw}) == unit
