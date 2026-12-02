@@ -369,3 +369,13 @@ async def test_reuses_client_by_custom_name(admin_api: PeplinkAPI) -> None:
         assert await admin_api.connect()
         assert await admin_api.get_or_create_api_client("HA") == ("ha-id", "ha-sec")
         assert not created(m)
+
+
+async def test_get_bandwidth_allowance(token_api: PeplinkAPI) -> None:
+    with aioresponses() as m:
+        grant(m)
+        m.get(any_query("/api/status.wan.connection.allowance"),
+              payload=load(BR1_MINI, "status.wan.connection.allowance"))
+        result = await token_api.get_bandwidth_allowance()
+    assert result["2"]["1"] == {"enable": False}
+    assert any("/api/status.wan.connection.allowance" in u for _, u in sent(m))

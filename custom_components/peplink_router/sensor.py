@@ -24,6 +24,7 @@ from homeassistant.const import (
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     UnitOfTemperature,
     UnitOfDataRate,
+    UnitOfInformation,
     UnitOfTime,
     UnitOfLength,
     UnitOfSpeed,
@@ -42,6 +43,7 @@ from homeassistant.config_entries import ConfigEntry
 
 from . import PeplinkDataUpdateCoordinator
 from .const import DOMAIN
+from . import allowance as allowance_util
 from . import wan_data
 from . import clients as client_util
 from . import wifi as wifi_util
@@ -557,6 +559,17 @@ async def async_setup_entry(
                 continue
             _add(_wan_copy(description, description.key), wan_connection)
 
+        # Bandwidth Allowance Monitor: one set per monitor switched on (one
+        # per SIM on cellular WANs). Monitors switched on later appear after
+        # a reload.
+        monitors = coordinator.data.get("allowance", {}).get(wan_id, {})
+        for sim_id, monitor in monitors.items():
+            if monitor.get("enable"):
+                entities.extend(
+                    PeplinkAllowanceSensor(coordinator, wan_connection, sim_id, kind)
+                    for kind in ALLOWANCE_KINDS
+                )
+
     # Add GPS location sensors
     location_info = coordinator.data.get("location_info", {})
     has_gps = location_info.get("gps", False)
@@ -907,3 +920,96 @@ class PeplinkWifiSavedSensor(CoordinatorEntity, SensorEntity):
 def _translate_wan_type(wan_type: str) -> str | None:
     """Translate WAN type to more user-friendly format."""
     return wan_data.type_label(wan_type)
+
+
+# Bandwidth Allowance Monitor: kind -> (name, icon)
+ALLOWANCE_KINDS = {
+    "usage": ("Allowance Usage", "mdi:chart-donut"),
+    "limit": ("Allowance Limit", "mdi:gauge-full"),
+    "percent": ("Allowance Used", "mdi:percent"),
+    "reset": ("Allowance Reset", "mdi:calendar-refresh"),
+}
+
+
+class PeplinkAllowanceSensor(CoordinatorEntity, SensorEntity):
+    """One value of a WAN's (or a cellular SIM's) Bandwidth Allowance Monitor.
+
+    Usage and limit are data sizes in the router's unit (Home Assistant can
+    show them in GB); "used" is usage as a % of the limit; "reset" is the
+    next day the monthly cycle restarts, from the router's start day.
+    Unavailable while the monitor is switched off on the router.
+    """
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: PeplinkDataUpdateCoordinator,
+        conn: dict[str, Any],
+        sim_id: str,
+        kind: str,
+    ) -> None:
+        super().__init__(coordinator)
+        self._wan_id = str(conn.get("id"))
+        self._sim_id = sim_id
+        self._kind = kind
+        name, icon = ALLOWANCE_KINDS[kind]
+        prefix = allowance_util.sim_label(sim_id)
+        self._attr_name = f"{prefix} {name}" if prefix else name
+        self._attr_icon = icon
+        sim_part = f"_sim{sim_id}" if sim_id else ""
+        self._attr_unique_id = (
+            f"{coordinator.config_entry.entry_id}_wan{self._wan_id}_allowance{sim_part}_{kind}"
+        )
+        self._attr_device_info = wan_device_info(coordinator, conn)
+        if kind in ("usage", "limit"):
+            self._attr_device_class = SensorDeviceClass.DATA_SIZE
+            self._attr_suggested_unit_of_measurement = UnitOfInformation.GIGABYTES
+            self._attr_suggested_display_precision = 2
+            if kind == "usage":
+                # Counts up through the cycle, back to 0 at the reset.
+                self._attr_state_class = SensorStateClass.TOTAL_INCREASING
+        elif kind == "percent":
+            self._attr_native_unit_of_measurement = PERCENTAGE
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+            self._attr_suggested_display_precision = 1
+        else:
+            self._attr_device_class = SensorDeviceClass.DATE
+
+    def _monitor(self) -> dict[str, Any] | None:
+        monitors = (self.coordinator.data or {}).get("allowance", {}).get(self._wan_id, {})
+        monitor = monitors.get(self._sim_id)
+        return monitor if monitor and monitor.get("enable") else None
+
+    @property
+    def available(self) -> bool:
+        monitor = self._monitor()
+        if not super().available or monitor is None:
+            return False
+        # A data size is meaningless without a unit we know.
+        return self._kind not in ("usage", "limit") or allowance_util.unit(monitor) is not None
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        if self._kind in ("usage", "limit"):
+            monitor = self._monitor()
+            return allowance_util.unit(monitor) if monitor else None
+        return super().native_unit_of_measurement
+
+    @property
+    def native_value(self) -> Any:
+        monitor = self._monitor()
+        if monitor is None:
+            return None
+        if self._kind in ("usage", "limit"):
+            return monitor.get(self._kind)
+        if self._kind == "percent":
+            return allowance_util.percent_used(monitor)
+        return allowance_util.next_reset(monitor.get("start"), dt_util.now().date())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self._kind != "reset":
+            return None
+        monitor = self._monitor() or {}
+        return {"start_day": monitor.get("start")}

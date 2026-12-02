@@ -1001,6 +1001,15 @@ class PeplinkAPI:
                 return image.get("version")
         return None
 
+    async def get_bandwidth_allowance(self) -> dict[str, Any]:
+        """Bandwidth Allowance Monitor per WAN (and per SIM), documented.
+
+        The raw `response` of status.wan.connection.allowance; parse it with
+        allowance.parse. Raises PeplinkCommandError if the router refuses.
+        """
+        result = await self._get("status.wan.connection.allowance")
+        return result if isinstance(result, dict) else {}
+
     async def apply_config(self) -> None:
         """Apply pending configuration changes (cmd.config.apply, fw 7.1.1+)."""
         await self._post("cmd.config.apply")

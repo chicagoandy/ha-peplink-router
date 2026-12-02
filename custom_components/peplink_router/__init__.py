@@ -24,6 +24,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from . import allowance as allowance_util
 from . import clients as client_util
 from . import wan_data
 from . import wifi as wifi_util
@@ -40,6 +41,9 @@ from .const import (
 from .peplink_api import PeplinkAPI, PeplinkAuthFailed, PeplinkCommandError, router_unique_id
 
 _LOGGER = logging.getLogger(__name__)
+
+# Seconds between Bandwidth Allowance Monitor reads.
+ALLOWANCE_INTERVAL = 300
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -259,6 +263,9 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._modem_temps_at: float | None = None
         self._system_info: dict[str, Any] = {}
         self._system_info_at: float | None = None
+        # Bandwidth Allowance Monitor, parsed (allowance.parse); read every 5 min.
+        self._allowance: dict[str, Any] = {}
+        self._allowance_at: float | None = None
         # MACs seen before, persisted so restarts don't re-announce them.
         self._client_store: Store = Store(
             hass, 1, f"{DOMAIN}.{config_entry.entry_id}.known_clients"
@@ -412,8 +419,18 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._system_info_at is None or now - self._system_info_at > 3600
             )
 
+            # Allowance usage moves slowly: every 5 minutes is plenty.
+            allowance_due = (
+                self._allowance_at is None or now - self._allowance_at > ALLOWANCE_INTERVAL
+            )
+
             async def _cached_system_info() -> dict[str, Any]:
                 return self._system_info
+
+            async def _allowance() -> dict[str, Any]:
+                if not allowance_due:
+                    return self._allowance
+                return allowance_util.parse(await self.api.get_bandwidth_allowance())
 
             results = await asyncio.gather(
                 self.api.get_wan_status(),
@@ -421,9 +438,11 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.api.get_system_info() if system_info_due else _cached_system_info(),
                 self.api.get_traffic_stats(),
                 self.api.get_location(),
+                _allowance(),
                 return_exceptions=True,
             )
-            wan_status, clients, system_info, traffic_stats, location_info = results
+            (wan_status, clients, system_info, traffic_stats, location_info,
+             allowance) = results
 
             for name, result in (("WAN status", wan_status), ("client information", clients)):
                 if isinstance(result, PeplinkAuthFailed):
@@ -446,6 +465,15 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             location_info = self._optional(
                 "location", location_info, {"gps": False, "type": "Unknown", "location": {}}
             )
+            # Older firmware may lack the endpoint: only its sensors go empty
+            # (until the next try, 5 minutes later). An empty answer is fine.
+            if isinstance(allowance, Exception):
+                allowance = self._optional("bandwidth allowance", allowance, {})
+            else:
+                self._optional("bandwidth allowance", True, None)  # notes a recovery
+            if allowance_due:
+                self._allowance = allowance
+                self._allowance_at = now
 
             device_info = {"device_info": system_info.get("device_info", {})}
             system_time = system_info.get("system_time", {})
@@ -493,7 +521,8 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "traffic_stats": traffic_stats,
                 "device_info": device_info_data,
                 "system_time": system_time,
-                "location_info": location_info
+                "location_info": location_info,
+                "allowance": allowance,
             }
                 
         except PeplinkAuthFailed as err:
