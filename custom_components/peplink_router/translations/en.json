@@ -56,8 +56,8 @@
     "error": {
       "cannot_connect": "Failed to connect to the router",
       "invalid_auth": "Invalid authentication",
-      "ssl_error": "SSL certificate validation failed. Try disabling SSL verification.",
       "unknown": "Unexpected error",
+      "ssl_error": "SSL certificate validation failed. Try disabling SSL verification.",
       "api_client_failed": "The router accepted the login but would not create an API client. Use an admin account with read-write access, not a read-only user (firmware 7.0 or later). The Home Assistant log has the router's answer.",
       "invalid_host": "Enter the router's IP address or host name, optionally with a port (for example 192.168.1.1 or router.lan:8443), without a path.",
       "admin_login_required": "Enter the admin username and password, or a client ID and secret under Advanced.",
@@ -66,7 +66,8 @@
     },
     "abort": {
       "already_configured": "Device is already configured",
-      "reauth_successful": "Signed in again: Home Assistant now uses a new API client."
+      "reauth_successful": "Signed in again: Home Assistant now uses a new API client.",
+      "wrong_device": "This address now answers as a different Peplink router. Set up that router as a new integration instead."
     }
   },
   "options": {

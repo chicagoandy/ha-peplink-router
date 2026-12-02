@@ -7,9 +7,10 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_USERNAME, CONF_PASSWORD, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResult, section
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.selector import (
@@ -37,6 +38,7 @@ from .peplink_api import (
     PeplinkSSLError,
     api_client_choice,
     normalize_host,
+    router_unique_id,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -126,11 +128,13 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
         raise
     if not connected:
         raise CannotConnect
-    device_name = None
+    # Name and serial come from the optional web-UI call: setup works without them.
+    device: dict[str, Any] = {}
     try:
-        device_name = ((await api.get_device_info()) or {}).get("device_info", {}).get("name")
-    except Exception as err:  # noqa: BLE001 - the name is only a nicety
-        _LOGGER.debug("Could not read the router name: %s", err)
+        device = ((await api.get_device_info()) or {}).get("device_info") or {}
+    except Exception as err:  # noqa: BLE001 - the name and serial are only niceties
+        _LOGGER.debug("Could not read the router name and serial: %s", err)
+    device_name = device.get("name")
 
     stored = {
         k: v for k, v in data.items()
@@ -144,6 +148,8 @@ async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str,
     return {
         "title": device_name or f"Peplink Router ({host})",
         "data": stored,
+        # The config entry's unique ID, so one router can't be added twice.
+        "serial": router_unique_id(device.get("serial_number")),
     }
 
 
@@ -204,12 +210,19 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
         if user_input is not None:
             info = await _async_validate(self.hass, user_input, errors)
             if info is not None:
+                if info["serial"]:
+                    await self.async_set_unique_id(info["serial"])
+                    # Same router again (maybe at a new address): keep the
+                    # existing entry, just follow the address.
+                    self._abort_if_unique_id_configured(
+                        updates={CONF_HOST: info["data"][CONF_HOST]}
+                    )
                 return self.async_create_entry(title=info["title"], data=info["data"])
 
         # Show the form again with what was entered (never the passwords).
@@ -230,15 +243,15 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user", data_schema=schema, errors=errors
         )
 
-    async def async_step_reauth(self, entry_data: dict[str, Any]) -> FlowResult:
+    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
         """The router rejected the API client (removed, or secret changed)."""
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Ask for the admin login (or a client ID and secret) to get a working client."""
-        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        entry = self._get_reauth_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
             info = await _async_validate(
@@ -251,6 +264,11 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors,
             )
             if info is not None:
+                if info["serial"] and entry.unique_id:
+                    # The address now answers as another router: don't hand
+                    # this entry a client for the wrong device.
+                    await self.async_set_unique_id(info["serial"])
+                    self._abort_if_unique_id_mismatch(reason="wrong_device")
                 data = {
                     k: v for k, v in entry.data.items()
                     if k not in (CONF_USERNAME, CONF_PASSWORD, CONF_CLIENT_NAME)
@@ -258,9 +276,7 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 for key in (CONF_CLIENT_ID, CONF_CLIENT_SECRET, CONF_CLIENT_NAME):
                     if key in info["data"]:
                         data[key] = info["data"][key]
-                self.hass.config_entries.async_update_entry(entry, data=data)
-                await self.hass.config_entries.async_reload(entry.entry_id)
-                return self.async_abort(reason="reauth_successful")
+                return self.async_update_reload_and_abort(entry, data=data)
 
         defaults = user_input or {}
         advanced = defaults.get(SECTION_ADVANCED) or {
