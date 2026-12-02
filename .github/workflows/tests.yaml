@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# The tests only read the code.
+permissions:
+  contents: read
+
 jobs:
   api-replay:
     name: API replay tests
