@@ -129,7 +129,7 @@ Use it only when:
 - Your ISP has assigned you a block of public IP addresses, routes it to this router, and your LAN devices use those public addresses, or
 - An upstream router already does NAT and you want to avoid double NAT. That router then needs a static route back to your LAN subnet through the Peplink.
 
-If neither is true, switching a WAN to IP Forwarding cuts LAN devices off from the internet over that WAN, because the other end does not know how to send replies back to your private addresses. With public addresses, your LAN devices are also directly reachable from the internet, so check the router's firewall rules. Peplink routers allow IP Forwarding on only one WAN at a time.
+If neither is true, switching a WAN to IP Forwarding cuts LAN devices off from the internet over that WAN, because the other end does not know how to send replies back to your private addresses. With public addresses, your LAN devices are also directly reachable from the internet, so check the router's firewall rules.
 
 To switch from an automation or script:
 
