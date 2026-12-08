@@ -110,6 +110,60 @@ Setup uses your admin login once to create an **API client** named "Home Assista
 - **Entries set up before 1.0.0-beta7** stored the admin login. The first time a newer version starts, it creates the API client with that login and deletes the stored password.
 - **Removing the integration** leaves the API client on the router (removing one needs the admin login). Adding the integration again reuses it.
 
+## Wi-Fi WAN Networks
+
+Each Wi-Fi WAN (Wi-Fi as WAN, e.g. campground or marina Wi-Fi) gets its own device with the controls below. They work only while that WAN is enabled; while it is disabled they show as unavailable.
+
+### Scanning for networks
+
+1. Open the Wi-Fi WAN's device under **Settings** > **Devices & services** > **Peplink Router**
+2. Press **Scan Networks**
+3. **Nearby Networks** shows how many networks were found. Its `networks` attribute lists each one with signal, channel, security and whether it is saved, strongest first, and `last_scan` says when the scan ran
+
+Scan results are kept until the next scan, or until Home Assistant restarts or the integration reloads. Hidden networks (no name) are not listed; join them with the action below.
+
+### Joining a network
+
+1. Pick the network in the **Network** select. It lists the networks from the last scan, then saved networks that are out of range. Choosing a network does not join it
+2. Then either:
+   - **Open or saved network:** press **Join**
+   - **New secured network:** type the password in **Password** and press Enter (or press **Join**). The router saves the password, so next time **Join** is enough
+3. Watch **Last Join Result**: *Connected*, *Wrong password*, *Network not found*, *Timed out* or *Failed*. A join usually takes 20–60 seconds
+
+The Network select's attributes show whether the chosen network is in range, needs a password, is saved, and its security and signal.
+
+The **Password** box is write-only: it always reads empty, and the password is kept only in memory until it is sent to the router. Enterprise networks (WPA-EAP / 802.1X) cannot be joined from Home Assistant; set them up on the router's web page.
+
+### Removing a saved network
+
+1. Pick the saved network in the **Network** select
+2. Press **Forget**. The router deletes the network and its password, and disconnects if it is in use. Consider adding a confirmation to this button on dashboards
+
+**Saved Networks** lists the networks the router has saved, with security, auto-connect and priority (passwords are never shown). To drop the current connection without deleting anything, press **Disconnect Wi-Fi**.
+
+### Actions for automations and scripts
+
+Both actions target the Wi-Fi WAN's **Network** select. Without `ssid` they use the network chosen in it.
+
+```yaml
+# Join a network (password only needed for a new secured network)
+action: peplink_router.join_wifi
+target:
+  entity_id: select.wi_fi_wan_network   # your WAN's Network select
+data:
+  ssid: CampgroundWiFi
+  password: !secret campground_wifi_password
+
+# Delete a saved network
+action: peplink_router.forget_wifi
+target:
+  entity_id: select.wi_fi_wan_network
+data:
+  ssid: CampgroundWiFi
+```
+
+Scanning and disconnecting are buttons, so use `button.press` on **Scan Networks** or **Disconnect Wi-Fi**.
+
 ## GPS Features
 
 The GPS tracking features are automatically enabled when your Peplink router has GPS capabilities. This is particularly useful for mobile routers like MAX Transit or MAX BR1 series with cellular connectivity.
