@@ -110,6 +110,37 @@ Setup uses your admin login once to create an **API client** named "Home Assista
 - **Entries set up before 1.0.0-beta7** stored the admin login. The first time a newer version starts, it creates the API client with that login and deletes the stored password.
 - **Removing the integration** leaves the API client on the router (removing one needs the admin login). Adding the integration again reuses it.
 
+## WAN Routing Mode: NAT vs IP Forwarding
+
+Each WAN has a **Routing Mode** select (under **Configuration** on the WAN's device page) with two options. Changing it saves the setting on the router and applies the configuration, so that WAN, and possibly others, may drop briefly while the router applies it.
+
+### NAT (default, and the right choice almost always)
+
+The router replaces the addresses of your LAN devices with the WAN's own IP address on the way out, so every device shares that one address. The WAN needs only one IP address, and your LAN devices are hidden behind the router: nothing on the internet can reach them unless you set up port forwarding.
+
+Use NAT for cellular, Starlink, Wi-Fi WAN and practically every home or campground connection.
+
+### IP Forwarding
+
+The router routes traffic without translating it, so LAN devices keep their own addresses on that WAN. It only affects traffic leaving through that WAN; traffic through other WANs is still translated.
+
+Use it only when:
+
+- Your ISP has assigned you a block of public IP addresses, routes it to this router, and your LAN devices use those public addresses, or
+- An upstream router already does NAT and you want to avoid double NAT. That router then needs a static route back to your LAN subnet through the Peplink.
+
+If neither is true, switching a WAN to IP Forwarding cuts LAN devices off from the internet over that WAN, because the other end does not know how to send replies back to your private addresses. With public addresses, your LAN devices are also directly reachable from the internet, so check the router's firewall rules. Peplink routers allow IP Forwarding on only one WAN at a time.
+
+To switch from an automation or script:
+
+```yaml
+action: select.select_option
+target:
+  entity_id: select.wan_1_routing_mode   # your WAN's Routing Mode select
+data:
+  option: NAT   # or "IP Forwarding"
+```
+
 ## Wi-Fi WAN Networks
 
 Each Wi-Fi WAN (Wi-Fi as WAN, e.g. campground or marina Wi-Fi) gets its own device with the controls below. They work only while that WAN is enabled; while it is disabled they show as unavailable.
