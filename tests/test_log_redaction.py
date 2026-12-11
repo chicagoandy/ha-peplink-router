@@ -10,7 +10,7 @@ import pytest
 from aioresponses import aioresponses
 
 from test_api import BASE, HOST
-from peplink_api import PeplinkAPI, mask_secrets
+from peplink_api import PeplinkAPI, redact_response
 
 CLIENT_SECRET = "s3cr3t-client-value"
 WIFI_KEY = "MyWiFiPassphrase123"
@@ -30,7 +30,7 @@ def test_mask_secrets_masks_nested_values_and_keeps_the_rest() -> None:
             {"accessToken": TOKEN, "expiresIn": 172800},
         ],
     }
-    masked = mask_secrets(original)
+    masked = redact_response(original)
 
     assert CLIENT_SECRET not in str(masked)
     assert WIFI_KEY not in str(masked)
@@ -44,10 +44,10 @@ def test_mask_secrets_masks_nested_values_and_keeps_the_rest() -> None:
 
 
 def test_mask_secrets_leaves_empty_values_and_scalars_alone() -> None:
-    assert mask_secrets({"key": ""}) == {"key": ""}
-    assert mask_secrets({"password": None}) == {"password": None}
-    assert mask_secrets("plain") == "plain"
-    assert mask_secrets(5) == 5
+    assert redact_response({"key": ""}) == {"key": ""}
+    assert redact_response({"password": None}) == {"password": None}
+    assert redact_response("plain") == "plain"
+    assert redact_response(5) == 5
 
 
 async def test_api_client_secrets_are_not_logged(caplog: pytest.LogCaptureFixture) -> None:
