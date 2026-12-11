@@ -20,6 +20,32 @@ import aiohttp
 
 _LOGGER = logging.getLogger(__name__)
 
+# Keys whose values must never reach the log: API client secrets, access and
+# refresh tokens, admin passwords and Wi-Fi passphrases (Peplink returns these
+# as "key" under security.policy.detail). Compared case-insensitively.
+_REDACTED_KEYS = frozenset({
+    "key", "psk", "passphrase", "password", "secret", "clientsecret",
+    "accesstoken", "refreshtoken", "token", "bauth", "cookie",
+})
+_MASK = "***"
+
+
+def redact_response(data: Any) -> Any:
+    """Return a copy of a router response with secret values replaced by ***.
+
+    Use it on anything taken from the router before logging it; the original
+    is left untouched.
+    """
+    if isinstance(data, dict):
+        return {
+            k: _MASK if isinstance(k, str) and k.lower() in _REDACTED_KEYS and v not in (None, "")
+            else redact_response(v)
+            for k, v in data.items()
+        }
+    if isinstance(data, (list, tuple)):
+        return [redact_response(v) for v in data]
+    return data
+
 
 class PeplinkAuthFailed(Exception):
     """Authentication failed."""
@@ -402,7 +428,7 @@ class PeplinkAPI:
                 verify_data = await response.json()
                 
                 # Even if it returns an error code (other than 401), it's fine as long as we can access it
-                _LOGGER.debug("Authentication verification successful: %s", verify_data)
+                _LOGGER.debug("Authentication verification successful: %s", redact_response(verify_data))
             
             self._connected = True
             return True
@@ -549,8 +575,9 @@ class PeplinkAPI:
         _LOGGER.debug("Requesting data from %s", endpoint)
         response = await self._api_request(endpoint, method=method, data=data)
         
-        # Log the response
-        _LOGGER.debug("Raw data from router: %s", response)
+        # Log the response, with client secrets, tokens and Wi-Fi keys masked
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            _LOGGER.debug("Data from router (redacted): %s", redact_response(response))
         
         # Return the unmodified JSON response
         return response
@@ -612,7 +639,7 @@ class PeplinkAPI:
                 _LOGGER.debug("Found 'connection' key in WAN data")
                 return response
             
-            _LOGGER.warning("Unexpected WAN data format: %s", response)
+            _LOGGER.warning("Unexpected WAN data format: %s", redact_response(response))
             return {"connection": []}
                     
         except aiohttp.ClientError as e:
@@ -674,7 +701,7 @@ class PeplinkAPI:
                 _LOGGER.debug("Found 'client' key in client data")
                 return response
             
-            _LOGGER.warning("Unexpected client data format: %s", response)
+            _LOGGER.warning("Unexpected client data format: %s", redact_response(response))
             return {"client": []}
                     
         except aiohttp.ClientError as e:
@@ -743,7 +770,7 @@ class PeplinkAPI:
                 
                 return result
             else:
-                _LOGGER.warning("Unexpected combined system information format: %s", response)
+                _LOGGER.warning("Unexpected combined system information format: %s", redact_response(response))
                 return result
                     
         except Exception as e:
@@ -800,7 +827,7 @@ class PeplinkAPI:
                     }
                     return {"device_info": info}
             
-            _LOGGER.warning("Unexpected device information format: %s", response)
+            _LOGGER.warning("Unexpected device information format: %s", redact_response(response))
             return {"device_info": {}}
                     
         except Exception as e:
@@ -833,7 +860,7 @@ class PeplinkAPI:
             
             if response.get("stat") == "ok" and "response" in response:
                 data = response["response"]
-                _LOGGER.debug("Received traffic data: %s", data)
+                _LOGGER.debug("Received traffic data: %s", redact_response(data))
                 
                 wan_stats = []
                 
@@ -943,7 +970,7 @@ class PeplinkAPI:
             
             if "stat" in response and response["stat"] == "ok" and "response" in response:
                 location_data = response["response"]
-                _LOGGER.debug("Received location data: %s", location_data)
+                _LOGGER.debug("Received location data: %s", redact_response(location_data))
                 
                 # Check if GPS is explicitly set to False
                 if location_data.get("gps") is False:
@@ -967,7 +994,7 @@ class PeplinkAPI:
                 
                 return location_data
             
-            _LOGGER.warning("Unexpected location data format: %s", response)
+            _LOGGER.warning("Unexpected location data format: %s", redact_response(response))
             return {"gps": False, "type": "Unknown", "location": {}}
             
         except Exception as e:
