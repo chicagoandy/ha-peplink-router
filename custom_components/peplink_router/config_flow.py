@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_USERNAME, CONF_PASSWORD, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.selector import (
@@ -25,12 +26,14 @@ from .const import (
     CONF_CLIENT_ID,
     CONF_CLIENT_NAME,
     CONF_CLIENT_SECRET,
+    CONF_MAC,
     CONF_POLL_FREQUENCY,
     CONF_TRACKED_CLIENTS,
     DEFAULT_POLL_FREQUENCY,
     SECTION_ADVANCED,
 )
 from . import clients as client_util
+from . import discovery
 from .peplink_api import (
     PeplinkAPI,
     PeplinkAuthFailed,
@@ -208,6 +211,56 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    # Set when the flow started from DHCP discovery.
+    _discovered_host: str | None = None
+    _discovered_mac: str | None = None
+
+    async def async_step_dhcp(self, discovery_info: Any) -> ConfigFlowResult:
+        """A Peplink router, or a device this integration registered, was seen.
+
+        Matched by MAC prefix (manifest.json) or, with registered_devices, by
+        a MAC on one of this integration's devices, which includes tracked
+        clients: only the router's own MAC is acted on.
+        """
+        mac = dr.format_mac(discovery_info.macaddress)
+        ip = discovery_info.ip
+        entries = self._async_current_entries(include_ignore=False)
+
+        # A configured router at a new address: follow it.
+        for entry in entries:
+            if entry.data.get(CONF_MAC) == mac:
+                host = discovery.with_address(entry.data[CONF_HOST], ip)
+                if host != entry.data[CONF_HOST]:
+                    _LOGGER.info("Peplink router %s moved to %s", entry.title, host)
+                    # The entry's update listener reloads it at the new address.
+                    self.hass.config_entries.async_update_entry(
+                        entry, data={**entry.data, CONF_HOST: host}
+                    )
+                return self.async_abort(reason="already_configured")
+
+        if not discovery.is_peplink_mac(mac):
+            # A tracked client (registered_devices), not a router.
+            return self.async_abort(reason="not_peplink_router")
+
+        # Already set up by this address (before discovery existed): remember the MAC.
+        for entry in entries:
+            if discovery.split_host(entry.data.get(CONF_HOST, ""))[0] == ip:
+                if entry.data.get(CONF_MAC) != mac:
+                    self.hass.config_entries.async_update_entry(
+                        entry, data={**entry.data, CONF_MAC: mac}
+                    )
+                return self.async_abort(reason="already_configured")
+
+        # The MAC stands in as unique ID until signing in gives the serial, so
+        # "Ignore" sticks and the router is offered only once at a time.
+        await self.async_set_unique_id(mac)
+        self._abort_if_unique_id_configured()
+
+        self._discovered_host = ip
+        self._discovered_mac = mac
+        self.context["title_placeholders"] = {"name": discovery_info.hostname or ip}
+        return await self.async_step_user()
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -216,19 +269,24 @@ class PeplinkLocalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             info = await _async_validate(self.hass, user_input, errors)
             if info is not None:
+                data = dict(info["data"])
+                updates = {CONF_HOST: data[CONF_HOST]}
+                if self._discovered_mac:
+                    data[CONF_MAC] = self._discovered_mac
+                    updates[CONF_MAC] = self._discovered_mac
                 if info["serial"]:
-                    await self.async_set_unique_id(info["serial"])
+                    await self.async_set_unique_id(info["serial"], raise_on_progress=False)
                     # Same router again (maybe at a new address): keep the
                     # existing entry, just follow the address.
-                    self._abort_if_unique_id_configured(
-                        updates={CONF_HOST: info["data"][CONF_HOST]}
-                    )
-                return self.async_create_entry(title=info["title"], data=info["data"])
+                    self._abort_if_unique_id_configured(updates=updates)
+                return self.async_create_entry(title=info["title"], data=data)
 
         # Show the form again with what was entered (never the passwords).
         defaults = user_input or {}
         schema = vol.Schema({
-            vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, "")): str,
+            vol.Required(
+                CONF_HOST, default=defaults.get(CONF_HOST, self._discovered_host or "")
+            ): str,
             vol.Optional(CONF_USERNAME, default=defaults.get(CONF_USERNAME, "admin")): str,
             vol.Optional(CONF_PASSWORD): TextSelector(
                 TextSelectorConfig(type=TextSelectorType.PASSWORD)

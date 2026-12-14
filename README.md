@@ -85,6 +85,8 @@ Peplink Router is listed in the Marketplace catalog.
 
 ## Configuration
 
+Home Assistant usually finds the router by itself: a **Peplink Router** card appears under **Settings** > **Devices & Services** > **Discovered** with the address filled in. Select **Add** and continue from step 3. If no card appears, add it by hand:
+
 1. Go to **Settings** > **Devices & Services** > **Add Integration**
 2. Search for "Peplink Router"
 3. Enter the following information:

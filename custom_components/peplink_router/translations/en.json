@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "Connect to Peplink Router",
@@ -67,7 +68,9 @@
     "abort": {
       "already_configured": "Device is already configured",
       "reauth_successful": "Signed in again: Home Assistant now uses a new API client.",
-      "wrong_device": "This address now answers as a different Peplink router. Set up that router as a new integration instead."
+      "wrong_device": "This address now answers as a different Peplink router. Set up that router as a new integration instead.",
+      "already_in_progress": "This router is already being set up.",
+      "not_peplink_router": "The discovered device is not a Peplink router."
     }
   },
   "options": {

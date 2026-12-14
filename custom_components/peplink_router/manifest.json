@@ -6,6 +6,26 @@
   ],
   "config_flow": true,
   "dependencies": [],
+  "dhcp": [
+    {
+      "macaddress": "00116E*"
+    },
+    {
+      "macaddress": "1056CA*"
+    },
+    {
+      "macaddress": "D413F8*"
+    },
+    {
+      "macaddress": "6CA3D3*"
+    },
+    {
+      "macaddress": "A8C0EA*"
+    },
+    {
+      "registered_devices": true
+    }
+  ],
   "documentation": "https://github.com/chicagoandy/ha-peplink-router",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/chicagoandy/ha-peplink-router/issues",
