@@ -1,6 +1,6 @@
 # Peplink Router for Home Assistant
 
-[![Marketplace](https://img.shields.io/badge/Marketplace-Custom-41BDF5.svg?style=for-the-badge)](https://www.home-assistant.io/integrations/marketplace/)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Catalog-41BDF5.svg?style=for-the-badge)](https://www.home-assistant.io/integrations/marketplace/)
 [![GitHub Release][releases-shield]][releases]
 [![License][license-shield]](LICENSE)
 
@@ -70,16 +70,12 @@ Monitor and control a Peplink / Pepwave router from Home Assistant over its loca
 
 The Marketplace is built into Home Assistant 2026.11 and later, so there is nothing to install first. The first time you use it, accept its warning under **Settings** > **Marketplace**.
 
-1. Select the **Open your Home Assistant instance** button above, or add the repository yourself:
-   - Go to **Settings** > **Marketplace**
-   - Select **Add from link** in the upper-right corner
-   - Under **GitHub link**, enter `chicagoandy/ha-peplink-router` and select **Add**
-   - If asked for a **Type**, choose **Integration** and select **Add** again
+Peplink Router is listed in the Marketplace catalog.
+
+1. Go to **Settings** > **Marketplace** and search for **Peplink Router**, or select the **Open your Home Assistant instance** button above
 2. On the Peplink Router page, select **Install**, check the version, then select **Install** again
 3. If Home Assistant asks for a restart, use the repair under **Settings** > **System** > **Repairs**
 4. Add the integration as described under [Configuration](#configuration)
-
-On Home Assistant versions before 2026.11, use [HACS](https://hacs.xyz/) instead: add this repository as a custom repository with the category "Integration", install it and restart Home Assistant.
 
 ### Manual Installation
 

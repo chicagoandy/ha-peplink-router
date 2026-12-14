@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-This is a Home Assistant custom integration (`peplink_router`) for monitoring Peplink routers via their local API. It is distributed via HACS and requires Home Assistant 2025.1.0+.
+This is a Home Assistant custom integration (`peplink_router`) for monitoring Peplink routers via their local API. It is distributed through the Home Assistant Marketplace (catalog listing) and requires Home Assistant 2025.1.0+.
 
 ## Dependencies
 
@@ -34,7 +34,7 @@ Test output (raw JSON responses from each API endpoint) is saved to `tests/outpu
 
 ## Releasing
 
-Publish a GitHub release with a version tag (e.g. `v1.0.0`). `.github/workflows/release.yaml` writes the tag (without the `v`) into `manifest.json`, zips `custom_components/peplink_router` and attaches `peplink_router.zip` to the release; `hacs.json` (`zip_release`) makes HACS install that zip. So the `version` in `manifest.json` on `main` is not what users see, and doesn't need bumping by hand.
+Publish a GitHub release with a version tag (e.g. `v1.0.0`). `.github/workflows/release.yaml` writes the tag (without the `v`) into `manifest.json`, zips `custom_components/peplink_router` and attaches `peplink_router.zip` to the release; `hacs.json` (`zip_release`) makes the Marketplace install that zip. So the `version` in `manifest.json` on `main` is not what users see, and doesn't need bumping by hand.
 
 ## Architecture
 
