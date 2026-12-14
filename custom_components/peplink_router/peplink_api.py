@@ -21,13 +21,25 @@ import aiohttp
 _LOGGER = logging.getLogger(__name__)
 
 # Keys whose values must never reach the log: API client secrets, access and
-# refresh tokens, admin passwords and Wi-Fi passphrases (Peplink returns these
-# as "key" under security.policy.detail). Compared case-insensitively.
+# refresh tokens, admin passwords, Wi-Fi passphrases (Peplink returns these as
+# "key" under security.policy.detail), SIM PINs ("simPin" per SIM slot in
+# config.wan.connection) and the keys tests/capture_fixtures.py scrubs.
+# Compared case-insensitively.
 _REDACTED_KEYS = frozenset({
     "key", "psk", "passphrase", "password", "secret", "clientsecret",
     "accesstoken", "refreshtoken", "token", "bauth", "cookie",
+    "simpin", "pin", "puk", "apn_password", "wpakey", "sharedkey",
 })
+# Any key containing one of these is hidden too (apnPassword, pppoePassword...).
+_REDACTED_PARTS = ("password", "passphrase", "secret")
 _MASK = "***"
+
+
+def _is_redacted_key(key: Any) -> bool:
+    if not isinstance(key, str):
+        return False
+    k = key.lower()
+    return k in _REDACTED_KEYS or any(part in k for part in _REDACTED_PARTS)
 
 
 def redact_response(data: Any) -> Any:
@@ -38,7 +50,7 @@ def redact_response(data: Any) -> Any:
     """
     if isinstance(data, dict):
         return {
-            k: _MASK if isinstance(k, str) and k.lower() in _REDACTED_KEYS and v not in (None, "")
+            k: _MASK if _is_redacted_key(k) and v not in (None, "")
             else redact_response(v)
             for k, v in data.items()
         }

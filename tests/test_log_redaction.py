@@ -9,12 +9,13 @@ import aiohttp
 import pytest
 from aioresponses import aioresponses
 
-from test_api import BASE, HOST
+from test_api import BASE, BR1_MINI, HOST, load
 from peplink_api import PeplinkAPI, redact_response
 
 CLIENT_SECRET = "s3cr3t-client-value"
 WIFI_KEY = "MyWiFiPassphrase123"
 TOKEN = "tok-redact"
+SIM_PIN = "8642"
 
 
 def any_query(path: str) -> re.Pattern:
@@ -89,3 +90,41 @@ async def test_wifi_passphrases_are_not_logged(caplog: pytest.LogCaptureFixture)
     assert WIFI_KEY not in caplog.text
     assert CLIENT_SECRET not in caplog.text
     assert TOKEN not in caplog.text
+
+
+@pytest.mark.parametrize("key", [
+    "simPin", "apn_password", "wpaKey", "sharedKey", "apnPassword", "pppoePassword",
+    "PUK", "radiusSecret", "wpaPassphrase",
+])
+def test_other_credentials_are_hidden(key: str) -> None:
+    assert redact_response({"wan": [{key: "hunter2"}]}) == {"wan": [{key: "***"}]}
+
+
+def test_similar_but_harmless_keys_are_kept() -> None:
+    data = {"icmpPing": {"enable": True}, "keyType": "wpa2", "pinned": True}
+    assert redact_response(data) == data
+
+
+async def test_sim_pins_are_not_logged(caplog: pytest.LogCaptureFixture) -> None:
+    """Review on hacs/default#15472: simPin per SIM slot in config.wan.connection."""
+    config = load(BR1_MINI, "config.wan.connection")
+    sims = [sim for wan in config["response"].values() if isinstance(wan, dict)
+            for sim in wan.get("cellular", {}).get("sim", {}).values() if isinstance(sim, dict)]
+    assert sims, "fixture has no SIM slots"
+    for sim in sims:
+        sim["simPin"] = SIM_PIN
+
+    caplog.set_level(logging.DEBUG, logger="peplink_api")
+    async with aiohttp.ClientSession() as session:
+        api = PeplinkAPI(host=HOST, session=session, verify_ssl=False,
+                         client_id="cid", client_secret=CLIENT_SECRET)
+        with aioresponses() as m:
+            m.post(f"{BASE}/api/auth.token.grant",
+                   payload={"stat": "ok", "response": {"accessToken": TOKEN, "expiresIn": 172800}})
+            m.get(any_query("/api/config.wan.connection"), payload=config)
+            assert await api.connect()
+            result = await api._make_api_request("config.wan.connection", public_api=True)
+
+    assert SIM_PIN in str(result)  # the caller still gets the real data
+    assert "simPin" in caplog.text
+    assert SIM_PIN not in caplog.text
