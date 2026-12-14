@@ -34,6 +34,7 @@ from .const import (
     CONF_POLL_FREQUENCY,
     CONF_CLIENT_ID,
     CONF_CLIENT_SECRET,
+    CONF_MAC,
     API_CLIENT_NAME,
     DEFAULT_POLL_FREQUENCY,
     SCAN_INTERVAL,
@@ -126,6 +127,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         router_device = device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
             identifiers={(DOMAIN, entry.entry_id)},
+            # The LAN MAC lets DHCP discovery follow the router to a new address.
+            connections=(
+                {(dr.CONNECTION_NETWORK_MAC, entry.data[CONF_MAC])}
+                if entry.data.get(CONF_MAC) else set()
+            ),
             name=device_name,
             manufacturer="Peplink",
             model=model_string,
@@ -156,11 +162,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 def _async_set_unique_id(hass: HomeAssistant, entry: ConfigEntry, serial: Any) -> None:
     """Give entries added before unique IDs existed the router's serial number.
 
-    Skipped when the serial is unknown, or when another entry already has it
-    (the same router added twice): that one is left for the user to remove.
+    Also replaces the MAC that DHCP discovery uses as a stand-in when the
+    serial could not be read during setup. Skipped when the serial is unknown,
+    or when another entry already has it (the same router added twice): that
+    one is left for the user to remove.
     """
     unique_id = router_unique_id(serial)
-    if entry.unique_id or not unique_id:
+    stand_in = entry.unique_id is not None and entry.unique_id == entry.data.get(CONF_MAC)
+    if (entry.unique_id and not stand_in) or not unique_id:
         return
     if any(
         other.unique_id == unique_id

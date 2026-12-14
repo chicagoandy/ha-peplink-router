@@ -13,6 +13,7 @@ CONF_CLIENT_SECRET = "client_secret"
 API_CLIENT_NAME = "Home Assistant"  # name of the API client created on the router
 CONF_CLIENT_NAME = "client_name"  # API client to reuse or create (config flow, Advanced)
 SECTION_ADVANCED = "advanced"  # collapsed config-flow section: client name or ID/secret
+CONF_MAC = "mac"  # router LAN MAC, learned from DHCP discovery (device connection)
 
 # Defaults
 DEFAULT_PORT = 443
