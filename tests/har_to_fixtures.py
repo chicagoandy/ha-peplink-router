@@ -165,9 +165,9 @@ def main() -> int:
     for n, call in enumerate(calls, 1):
         func = re.sub(r"[^A-Za-z0-9.]+", "-", call["func"] or "call")
         file = folder / f"{n:02d}_{call['method'].lower()}_{func}.json"
-        file.write_text(json.dumps(call, indent=2, sort_keys=True) + "\n")
+        file.write_text(json.dumps(call, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         lines.append(f"| {n} | {call['page'] or ''} | `{_summary(call)}` | {call['status']} |")
-    (folder / "index.md").write_text("\n".join(lines) + "\n")
+    (folder / "index.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     print(f"Wrote {len(calls)} calls to {folder}")
     print("Replaced:", ", ".join(f"{k} x{v}" for k, v in sorted(redactor.counts.items())) or "nothing")

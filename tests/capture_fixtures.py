@@ -233,7 +233,7 @@ def main() -> int:
             if isinstance(text, str) and len(text) >= 3:
                 cleaned = json.loads(json.dumps(cleaned).replace(text, placeholder))
     for name, clean in cleaned.items():
-        (folder / f"{name}.json").write_text(json.dumps(clean, indent=2, sort_keys=True) + "\n")
+        (folder / f"{name}.json").write_text(json.dumps(clean, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     archive = shutil.make_archive(str(folder), "zip", folder)
     print(f"\nWrote {len(results)} files to {folder}")
