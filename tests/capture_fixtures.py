@@ -51,7 +51,6 @@ ENDPOINTS: list[tuple[str, str]] = [
     ("status.client.detail", "/api/status.client?infoType=signalStrength"),
     ("status.pepvpn", "/api/status.pepvpn?infoType=profile%20peer"),
     ("status.pepvpn.lite", "/api/status.pepvpn?infoType=profile%20peer&lite=yes"),
-    ("config.pepvpn.profile", "/api/config.pepvpn.profile"),
     ("cgi.status.system.info",
      "/cgi-bin/MANGA/api.cgi?func=status.system.info"
      "&infoType=device%20systemTime"),
