@@ -166,7 +166,7 @@
         },
         "devices": {
           "name": "Devices",
-          "description": "Serial numbers (XXXX-XXXX-XXXX), each either as text or as {serial_number, note}."
+          "description": "Serial numbers (XXXX-XXXX-XXXX). Each item is either the serial number as text, or an object with serial_number and an optional note."
         }
       }
     }
