@@ -1,0 +1,20 @@
+{
+  "body": null,
+  "func": "config.speedfusionConnectRelay.accessControl",
+  "method": "GET",
+  "page": "mode=config&option=sfcloud_home_server",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {
+    "func": "config.speedfusionConnectRelay.accessControl",
+    "hash": "REDACTED"
+  },
+  "response": {
+    "hash": "REDACTED",
+    "response": {
+      "deviceAccess": "",
+      "deviceList": []
+    },
+    "stat": "ok"
+  },
+  "status": 200
+}

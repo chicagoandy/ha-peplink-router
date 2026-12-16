@@ -142,3 +142,11 @@ def test_sfc_keys_survive_id_changes() -> None:
     assert after["sfc_MIA"]["peers"] == []
     # Site-to-site profiles keep their ID as key.
     assert profile_key("3", "HQ") == "3" and profile_key("7", "SFC-Office") == "7"
+
+
+def test_relay_profile_has_a_stable_key() -> None:
+    profiles = parse({"profile": {"order": [60000], "60000": {
+        "name": "SFC-RELAY-SERVER-DFW", "status": "CONNECTED", "type": "SFC Relay"}}})
+    assert list(profiles) == ["sfc_relay"]
+    assert profiles["sfc_relay"]["city_code"] is None
+    assert profile_key("1", "SFC-RELAY-SERVER-TYO") == "sfc_relay"

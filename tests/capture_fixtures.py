@@ -86,7 +86,7 @@ SECRET_KEYS = {
     "accesstoken", "clientsecret", "apn_password", "wpakey", "sharedkey",
     "remoteid", "remotecertificate", "host", "siteid",
     # SFC relay: the sharing code lets other devices use this router's WAN.
-    "code", "sharingcode", "relaycode", "relaysharingcode", "hash",
+    "code", "sharecode", "sharingcode", "relaycode", "relaysharingcode", "hash",
 }
 ID_KEYS = {
     "imei", "imsi", "iccid", "esn", "mtn", "serialnumber", "serial_number",

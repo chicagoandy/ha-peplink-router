@@ -42,3 +42,23 @@ endpoint; the web admin calls it on cgi-bin) with `infoType` `saas`,
 `config.speedfusionConnectProtect.trafficPriority` (#5) answers
 `["saas", "wlan", "client"]`: the order in which app, Wi-Fi and client rules
 win.
+
+## sfc-relay (BR1 Mini 5G, fw 8.5.2, 2026-12-16)
+
+SFC > Setup Relay Mode: one access-control save, relay on (Dallas), relay off.
+Relay has its own functions (all undocumented, web-UI API):
+
+- `config.speedfusionConnectRelay`: GET with `reference=yes` (and `hash`)
+  lists the relay (`order`, profile keyed by ID) and `reference.location`:
+  only 18 cities offer relay (#5). POST `action: add` (#15) is the exit-node
+  profile plus `speedfusionConnectRelay: {shareCode: ""}`; the router names
+  it `SFC-RELAY-SERVER-<code>` and generates the share code (scrubbed: it
+  lets other devices use this router's connection). POST `action: remove`
+  (#18): `id`, `name`. Both carry the `hash`; then `cmd.config.apply`.
+- `config.speedfusionConnectRelay.accessControl`: GET (#4) returned
+  `deviceAccess: ""`, `deviceList: []` and no `networkAccess` (All
+  networks). POST `action: replace` (#7) with `networkAccess: {block:
+  "private"}`, `deviceAccess: null`, `deviceList: []`, plus the hash; then
+  apply. Other Network/Device Access values not recorded yet.
+- `status.speedfusionConnectRelay.incomingDevice` (#6): `{"stat": "ok"}`
+  with no devices connected.

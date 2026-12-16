@@ -97,3 +97,15 @@ def test_reference_ssid_and_dhcp_reservation_names_are_scrubbed() -> None:
     text = json.dumps(calls)
     for value in ("MyHomeNet", "proxmox", "A8:B8:E0:0A:0B:F6"):
         assert value not in text
+
+
+def test_relay_share_code_is_scrubbed() -> None:
+    """Leaked in the first relay recording (config.speedfusionConnectRelay)."""
+    har = {"log": {"entries": [entry(
+        "POST", "https://192.168.50.1/cgi-bin/MANGA/api.cgi",
+        {"func": "config.speedfusionConnectRelay", "action": "add",
+         "list": [{"cityCode": "DFW", "speedfusionConnectRelay": {"shareCode": ""}}]},
+        {"stat": "ok", "response": {"60000": {"name": "SFC-RELAY-SERVER-DFW",
+         "speedfusionConnectRelay": {"shareCode": "1111-2222-3333-4444"}}}})]}}
+    calls, _ = anonymise(calls_from_har(har))
+    assert "1111-2222-3333-4444" not in json.dumps(calls)

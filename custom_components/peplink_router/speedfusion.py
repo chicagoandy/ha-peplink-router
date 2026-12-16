@@ -18,6 +18,7 @@ STATUSES = ("start", "authen", "tunnel", "route", "conflict", "connected")
 
 
 _SFC_NAME = re.compile(r"^SFC-([A-Za-z]{3})$")
+_SFC_RELAY = re.compile(r"^SFC-RELAY-SERVER-[A-Za-z]{3}$")
 
 
 def profile_key(profile_id: str, name: Any) -> str:
@@ -26,7 +27,10 @@ def profile_key(profile_id: str, name: Any) -> str:
     The router reassigns SFC profile IDs when exit nodes are added or removed
     (SFC-ATL went from 60000 to 60001), so those are keyed by city code.
     """
-    match = _SFC_NAME.match(str(name or ""))
+    text = str(name or "")
+    if _SFC_RELAY.match(text):
+        return "sfc_relay"  # one relay at most; its city can change
+    match = _SFC_NAME.match(text)
     return f"sfc_{match.group(1).upper()}" if match else str(profile_id)
 
 
@@ -63,7 +67,7 @@ def parse(response: Any) -> dict[str, dict[str, Any]]:
         key = profile_key(pid, raw.get("name"))
         profiles[key] = by_id[pid] = {
             "name": raw.get("name") or f"Profile {pid}",
-            "city_code": key[4:] if key.startswith("sfc_") else None,
+            "city_code": key[4:] if key.startswith("sfc_") and key != "sfc_relay" else None,
             "status": status,
             "connected": status == "connected" if status else None,
             "type": raw.get("type"),
