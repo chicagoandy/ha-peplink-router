@@ -51,3 +51,25 @@ def test_helpers():
     assert rec["signal_dbm"] == -60
     legacy = clients.summary({"name": "y", "signalStrength": {"value": -70}})
     assert legacy["signal_dbm"] == -70
+
+
+def test_detailed_summary_has_speed_signal_and_lease():
+    """The infoType=signalStrength list (BR1 Mini 5G, fw 8.5.2) carries the extra fields."""
+    raw = client_list("status.client.active")
+    wireless = next(c for c in raw if c.get("connectionType") == "wireless")
+    rec = clients.summary(wireless)
+    assert rec["signal_dbm"] == -65
+    assert rec["signal_level"] == 4
+    assert rec["download_kbps"] == 0 and rec["upload_kbps"] == 0
+    assert rec["lease_expires_in"] == 54490
+    assert rec["lease_type"] == "dhcp"
+    assert rec["ssid"] == "essid-1"
+    wired = clients.summary(next(c for c in raw if c.get("connectionType") == "ethernet"))
+    assert "download_kbps" in wired and "signal_dbm" not in wired
+
+
+def test_summary_without_details_leaves_them_out():
+    rec = clients.summary(client_list("status.client")[0])
+    for key in ("download_kbps", "upload_kbps", "signal_dbm", "signal_level"):
+        assert key not in rec
+    assert "lease_expires_in" in rec

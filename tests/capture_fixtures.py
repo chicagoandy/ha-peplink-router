@@ -48,6 +48,10 @@ ENDPOINTS: list[tuple[str, str]] = [
     ("info.firmware", "/api/info.firmware"),
     ("config.wan.connection", "/api/config.wan.connection"),
     ("cmd.ap", "/api/cmd.ap"),
+    ("status.client.detail", "/api/status.client?infoType=signalStrength"),
+    ("status.pepvpn", "/api/status.pepvpn?infoType=profile%20peer"),
+    ("status.pepvpn.lite", "/api/status.pepvpn?infoType=profile%20peer&lite=yes"),
+    ("config.pepvpn.profile", "/api/config.pepvpn.profile"),
     ("cgi.status.system.info",
      "/cgi-bin/MANGA/api.cgi?func=status.system.info"
      "&infoType=device%20systemTime"),
@@ -59,6 +63,7 @@ ENDPOINTS: list[tuple[str, str]] = [
 SECRET_KEYS = {
     "password", "username", "psk", "passphrase", "secret", "key", "token",
     "accesstoken", "clientsecret", "apn_password", "wpakey", "sharedkey",
+    "remoteid", "remotecertificate", "host", "siteid",
 }
 ID_KEYS = {
     "imei", "imsi", "iccid", "esn", "mtn", "serialnumber", "serial_number",

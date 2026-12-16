@@ -25,6 +25,8 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from . import allowance as allowance_util
+from . import speedfusion as speedfusion_util
+from . import sims as sim_util
 from . import clients as client_util
 from . import wan_data
 from . import wifi as wifi_util
@@ -289,10 +291,11 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.wifi_results: dict[str, dict[str, Any]] = {}  # wan_id -> last result
         self._wifi_watch: dict[str, float] = {}  # wan_id -> monotonic deadline
         self.wifi_saved: dict[str, list[dict[str, Any]]] = {}  # wan_id -> profiles
+        self.sim_priority: dict[str, dict[str, Any]] = {}  # cellular wan_id -> sims.parse
         self._wifi_saved_at: float | None = None
 
     async def async_refresh_wifi_saved(self) -> None:
-        """Re-read saved Wi-Fi networks (config.wan.connection)."""
+        """Re-read the WAN config: saved Wi-Fi networks and cellular SIM priority."""
         try:
             config = await self.api.get_wan_config()
         except Exception as err:
@@ -302,6 +305,11 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             str(wan_id): wifi_util.saved_networks(config.get(str(wan_id)))
             for wan_id in config.get("order", [])
             if (config.get(str(wan_id)) or {}).get("wifi") is not None
+        }
+        self.sim_priority = {
+            str(wan_id): parsed
+            for wan_id in config.get("order", [])
+            if (parsed := sim_util.parse(config.get(str(wan_id)))) is not None
         }
         self._wifi_saved_at = time.monotonic()
 
@@ -448,10 +456,11 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.api.get_traffic_stats(),
                 self.api.get_location(),
                 _allowance(),
+                self.api.get_speedfusion_status(),
                 return_exceptions=True,
             )
             (wan_status, clients, system_info, traffic_stats, location_info,
-             allowance) = results
+             allowance, speedfusion) = results
 
             for name, result in (("WAN status", wan_status), ("client information", clients)):
                 if isinstance(result, PeplinkAuthFailed):
@@ -483,6 +492,12 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if allowance_due:
                 self._allowance = allowance
                 self._allowance_at = now
+            # Optional and common to lack (no SpeedFusion license or profiles),
+            # so a refusal is only a debug note, not a warning.
+            if isinstance(speedfusion, Exception):
+                _LOGGER.debug("SpeedFusion status unavailable: %s", speedfusion)
+                speedfusion = {}
+            speedfusion = speedfusion_util.parse(speedfusion)
 
             device_info = {"device_info": system_info.get("device_info", {})}
             system_time = system_info.get("system_time", {})
@@ -532,6 +547,7 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "system_time": system_time,
                 "location_info": location_info,
                 "allowance": allowance,
+                "speedfusion": speedfusion,
             }
                 
         except PeplinkAuthFailed as err:

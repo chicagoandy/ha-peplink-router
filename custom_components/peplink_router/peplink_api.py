@@ -20,6 +20,11 @@ import aiohttp
 
 _LOGGER = logging.getLogger(__name__)
 
+# status.client with per-client signal, live speed and DHCP lease.
+CLIENT_DETAIL_QUERY = "status.client?infoType=signalStrength"
+# SpeedFusion profiles and peers; the array is space-separated, as in Peplink's example.
+SPEEDFUSION_QUERY = "status.pepvpn?infoType=profile%20peer"
+
 # Keys whose values must never reach the log: API client secrets, access and
 # refresh tokens, admin passwords, Wi-Fi passphrases (Peplink returns these as
 # "key" under security.policy.detail), SIM PINs ("simPin" per SIM slot in
@@ -685,8 +690,15 @@ class PeplinkAPI:
                  }
         """
         try:
-            response = await self._make_api_request("status.client", public_api=True)
-            
+            # infoType=signalStrength makes the router add signal, speed (kbps)
+            # and lease to the default fields, for inactive clients too
+            # (verified on a BR1 Mini 5G, fw 8.5.2). A router that refuses it
+            # gets the plain call, so client tracking never depends on it.
+            response = await self._make_api_request(CLIENT_DETAIL_QUERY, public_api=True)
+            if not isinstance(response, dict) or response.get("stat") != "ok":
+                _LOGGER.debug("Detailed client list refused, using the default fields")
+                response = await self._make_api_request("status.client", public_api=True)
+
             # Check for error response
             if "stat" in response and response["stat"] == "fail":
                 _LOGGER.error("API error: %s (code: %s)", 
@@ -1047,6 +1059,15 @@ class PeplinkAPI:
         allowance.parse. Raises PeplinkCommandError if the router refuses.
         """
         result = await self._get("status.wan.connection.allowance")
+        return result if isinstance(result, dict) else {}
+
+    async def get_speedfusion_status(self) -> dict[str, Any]:
+        """SpeedFusion VPN profiles and peers (documented status.pepvpn, beta).
+
+        The raw `response`; parse it with speedfusion.parse. Raises
+        PeplinkCommandError if the router refuses (no SpeedFusion, old firmware).
+        """
+        result = await self._get(SPEEDFUSION_QUERY)
         return result if isinstance(result, dict) else {}
 
     async def apply_config(self) -> None:

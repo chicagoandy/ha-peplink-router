@@ -78,6 +78,10 @@ async def async_setup_entry(
                 )
             )
     
+    entities.extend(
+        PeplinkSpeedFusionBinarySensor(coordinator, profile_id)
+        for profile_id in (coordinator.data.get("speedfusion") or {})
+    )
     async_add_entities(entities)
 
 
@@ -130,3 +134,32 @@ class PeplinkWANBinarySensor(CoordinatorEntity, BinarySensorEntity):
                 
         # Fall back to initial sensor data
         return self.entity_description.value_fn(self._initial_sensor_data)
+
+
+class PeplinkSpeedFusionBinarySensor(CoordinatorEntity, BinarySensorEntity):
+    """On while a SpeedFusion VPN profile is connected (status CONNECTED)."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, coordinator: PeplinkDataUpdateCoordinator, profile_id: str) -> None:
+        super().__init__(coordinator)
+        entry_id = coordinator.config_entry.entry_id
+        self._profile_id = profile_id
+        name = (self._profile() or {}).get("name") or f"Profile {profile_id}"
+        self._attr_name = f"SpeedFusion {name}"
+        self._attr_unique_id = f"{entry_id}_speedfusion_{profile_id}_connected"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)})
+
+    def _profile(self) -> dict[str, Any] | None:
+        return ((self.coordinator.data or {}).get("speedfusion") or {}).get(self._profile_id)
+
+    @property
+    def available(self) -> bool:
+        profile = self._profile()
+        return super().available and profile is not None and profile.get("connected") is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        profile = self._profile()
+        return profile.get("connected") if profile else None

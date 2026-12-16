@@ -32,7 +32,9 @@ Monitor and control a Peplink / Pepwave router from Home Assistant over its loca
   - Speed Sensor (meters per second)
   - Altitude Sensor (meters)
   - Heading Sensor (degrees)
-- **Connected Clients**: one sensor with the number of active clients and the full list (name, IP, MAC, connection type, SSID, signal) as its `clients` attribute
+- **Connected Clients**: one sensor with the number of active clients and the full list as its `clients` attribute: name, IP, MAC, connection type, SSID, VLAN, Wi-Fi signal (`signal_dbm`, `signal_level` 1–5), live speed (`download_kbps`, `upload_kbps`) and DHCP lease (`lease_expires_in` seconds, `lease_type`). Tracked clients carry the same data as attributes
+- **SIM Priority** (each cellular WAN, diagnostic): the router's SIM order, e.g. `SpeedFusion Connect 5G → SIM 1 + SIM 2 → eSIM 1 + eSIM 2` (`+` means the same priority group), with `groups` and `disabled` attributes. Read only; re-read every 10 minutes
+- **SpeedFusion VPN** (each SpeedFusion profile on the router): a **SpeedFusion *profile*** connectivity sensor (on while connected) and a **SpeedFusion *profile* Status** sensor (`start`, `authen`, `tunnel`, `route`, `conflict`, `connected`) with its peers' names and status as attributes. Profiles added later appear after reloading the integration; routers without SpeedFusion simply get none
 - **Client Tracking (opt-in)**: pick clients under **Configure → Clients to track** to get a device tracker for each, e.g. phones for presence or devices with no integration of their own
 - **New Client Event**: `peplink_router_new_client` fires when a device that has never been seen before joins the network (event data: `mac`, `name`, `ip`, `connection_type`, `ssid`), handy for "unknown device" alerts
 - **Traffic Statistics**:

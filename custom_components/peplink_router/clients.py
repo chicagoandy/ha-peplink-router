@@ -36,13 +36,21 @@ def summary(client: dict[str, Any]) -> dict[str, Any]:
     """Compact per-client record for the Connected Clients attribute."""
     signal = client.get("signal") or {}
     legacy = client.get("signalStrength") or {}
+    speed = client.get("speed") or {}
+    lease = client.get("lease") or {}
     record = {
         "name": client_name(client),
         "ip": client.get("ip"),
         "mac": client.get("mac"),
         "connection_type": client.get("connectionType"),
         "ssid": client.get("essid"),
+        "vlan_id": client.get("vlanId"),
         "signal_dbm": signal.get("strength", legacy.get("value")),
+        "signal_level": signal.get("level"),
+        "download_kbps": speed.get("download"),
+        "upload_kbps": speed.get("upload"),
+        "lease_expires_in": lease.get("expiresIn"),
+        "lease_type": lease.get("type"),
         "active": is_active(client),
     }
     return {k: v for k, v in record.items() if v is not None}

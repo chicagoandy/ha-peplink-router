@@ -42,15 +42,19 @@ Publish a GitHub release with a version tag (e.g. `v1.0.0`). `.github/workflows/
 
 `PeplinkAPI` (peplink_api.py) → `PeplinkDataUpdateCoordinator` (__init__.py) → platform entities (sensor.py, binary_sensor.py, device_tracker.py)
 
-The coordinator calls six API methods in parallel via `asyncio.gather`:
+The coordinator calls seven API methods in parallel via `asyncio.gather`:
 1. `get_wan_status()` → WAN connection info
-2. `get_clients()` → connected client devices
+2. `get_clients()` → connected client devices: `status.client?infoType=signalStrength` (`CLIENT_DETAIL_QUERY`), which on a BR1 Mini 5G (fw 8.5.2) adds `signal`, `speed` (kbps) and `lease` to the default fields, inactive clients included; if the router refuses it, the plain call
 3. `get_system_info()` → web-UI call returning device info (model, serial, name) and system time (hourly; cached between reads, retried after 5 min on failure)
 4. `get_traffic_stats()` → per-WAN bandwidth rates
 5. `get_location()` → GPS data from documented `/api/info.location` (returns `gps: false` if the router has no GPS)
 6. `get_bandwidth_allowance()` → Bandwidth Allowance Monitor from documented `/api/status.wan.connection.allowance` (every 5 min, `ALLOWANCE_INTERVAL`; optional), parsed by `allowance.parse` into `{wan_id: {sim_id or "": monitor}}`; `PeplinkAllowanceSensor` (usage, limit, % used, next reset date) per enabled monitor
 
-All coordinator data is stored under `hass.data[DOMAIN][entry_id]["coordinator"].data` as a flat dict with keys: `wan_status`, `clients`, `traffic_stats`, `device_info`, `system_time`, `location_info`, `allowance`.
+7. `get_speedfusion_status()` → documented `status.pepvpn?infoType=profile%20peer` (beta), parsed by `speedfusion.parse` into `{profile_id: {name, status, connected, type, peer_count, connected_peers, peers}}` (peer serials, IDs and routes are left out); optional, a refusal is only logged at debug (many routers have no SpeedFusion). One status sensor and one connectivity binary sensor per profile, on the router device. There is no on/off control yet: the only way is `config.pepvpn.profile` `replace` with the full profile (deprecated endpoint, partial updates undocumented), so a switch waits for a captured real profile (`tests/capture_fixtures.py` records `status.pepvpn` and `config.pepvpn.profile`).
+
+SIM priority comes from `config.wan.connection` `cellular.scheme` (read with the saved Wi-Fi networks every 10 minutes, `async_refresh_wifi_saved`), parsed by `sims.parse` into priority groups; `PeplinkSimPrioritySensor` per cellular WAN. Read only on purpose: `cmd.wan.cellular` takes a strict order and disables every SIM not listed, which would flatten groups such as SpeedFusion Connect 5G → SIM 1 + SIM 2 → eSIMs.
+
+All coordinator data is stored under `hass.data[DOMAIN][entry_id]["coordinator"].data` as a flat dict with keys: `wan_status`, `clients`, `traffic_stats`, `device_info`, `system_time`, `location_info`, `allowance`, `speedfusion`.
 
 ### API Layer (peplink_api.py)
 
