@@ -77,12 +77,12 @@
     "step": {
       "settings": {
         "title": "Peplink settings",
-        "description": "Configure options for the Peplink integration. Pick the clients you want a device tracker for (for example phones for presence, or devices with no integration of their own). All connected clients are always listed in the Connected Clients sensor. SpeedFusion Connect controls add and remove exit nodes and route apps, Wi-Fi networks and tracked clients through them; they use the router's web admin API, which Peplink does not document, so a firmware update could break them.",
+        "description": "Configure options for the Peplink integration. Pick the clients you want a device tracker for (for example phones for presence, or devices with no integration of their own). All connected clients are always listed in the Connected Clients sensor. SpeedFusion Connect controls (beta) add and remove exit nodes, route apps, Wi-Fi networks and tracked clients through them, and run relay mode; they change your router's configuration and use the router's web admin API, which Peplink does not document, so a firmware update could break them.",
         "data": {
           "verify_ssl": "Verify SSL certificate",
           "poll_frequency": "Polling frequency (seconds)",
           "tracked_clients": "Clients to track",
-          "sfc_control": "SpeedFusion Connect controls"
+          "sfc_control": "SpeedFusion Connect controls (beta)"
         }
       }
     }
