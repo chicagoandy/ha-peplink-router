@@ -367,3 +367,78 @@ def active_summary(exit_nodes: dict[str, Any] | None, relay: dict[str, Any] | No
         "relay": relay_node["label"] if relay_node else None,
         "relay_status": relay_tunnel.get("status") if relay_node else None,
     }
+
+
+# ---- Configure > SpeedFusion Connect (options flow) planning ----------------
+
+
+def ssid_names(response: Any) -> list[str]:
+    """Wi-Fi network names from config.ssid.profile (documented), A-Z."""
+    if not isinstance(response, dict):
+        return []
+    names = {p.get("name") for k, p in response.items()
+             if k not in ("order", "reference") and isinstance(p, dict) and p.get("name")}
+    return sorted(names, key=str.casefold)
+
+
+def lists_from_routing(routing: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """The router's current routing as the lists a replace would send."""
+    return {
+        "saas": [{"cityCode": c, "service": s, "tunnelId": 1}
+                 for s, c in (routing.get("saas") or {}).items()],
+        "client": [{"cityCode": c, "mac": m, "tunnelId": 1}
+                   for m, c in (routing.get("client") or {}).items()],
+        "accessPoint": [{"cityCode": v["code"], "referenceSsid": v["reference"], "ssid": s, "tunnelId": 1}
+                        for s, v in (routing.get("accessPoint") or {}).items()],
+    }
+
+
+def routing_from_selection(selection: dict[str, dict[str, Any]]) -> tuple[dict[str, list], list[str]]:
+    """Lists for each kind from what was ticked per exit node, and conflicts.
+
+    selection: {code: {"apps": [service], "clients": [MAC], "wifi": {ssid: base ssid}}}.
+    Something ticked under two exit nodes is a conflict ("ZOOM: ATL, MIA").
+    """
+    lists: dict[str, list] = {"saas": [], "client": [], "accessPoint": []}
+    seen: dict[tuple[str, str], list[str]] = {}
+    for code in selection:
+        chosen = selection[code]
+        for service in chosen.get("apps", []):
+            seen.setdefault(("app", service), []).append(code)
+            lists["saas"].append({"cityCode": code, "service": service, "tunnelId": 1})
+        for mac in chosen.get("clients", []):
+            mac = _norm_mac(mac)
+            seen.setdefault(("client", mac), []).append(code)
+            lists["client"].append({"cityCode": code, "mac": mac, "tunnelId": 1})
+        for ssid, base in (chosen.get("wifi") or {}).items():
+            seen.setdefault(("wifi", ssid), []).append(code)
+            lists["accessPoint"].append({"cityCode": code, "referenceSsid": base, "ssid": ssid, "tunnelId": 1})
+    conflicts = [f"{key}: {', '.join(codes)}" for (_, key), codes in seen.items() if len(codes) > 1]
+    return lists, conflicts
+
+
+def changed_lists(current: dict[str, list], wanted: dict[str, list]) -> dict[str, list]:
+    """Only the kinds whose rules differ (order doesn't matter)."""
+    def key(items: list) -> list:
+        return sorted(json_key(i) for i in items)
+    return {kind: wanted[kind] for kind in wanted if key(wanted[kind]) != key(current.get(kind, []))}
+
+
+def json_key(item: dict[str, Any]) -> str:
+    return "|".join(f"{k}={item[k]}" for k in sorted(item))
+
+
+def parse_serial_lines(text: str | None) -> list[dict[str, str]]:
+    """Allowed relay devices typed one per line: "SERIAL" or "SERIAL note"."""
+    devices = []
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        serial, _, note = line.partition(" ")
+        devices.append({"serial": normalize_serial(serial.rstrip(",")), "note": note.strip(" ,")})
+    return devices
+
+
+def format_serial_lines(devices: list[dict[str, str]]) -> str:
+    return "\n".join(f"{d['serial']} {d['note']}".strip() for d in devices)

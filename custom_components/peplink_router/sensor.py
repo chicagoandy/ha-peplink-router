@@ -47,10 +47,9 @@ from . import allowance as allowance_util
 from . import wan_data
 from . import clients as client_util
 from . import speedfusion as speedfusion_util
-from . import sims as sim_util
 from . import sfc as sfc_util
 from . import wifi as wifi_util
-from .devices import sfc_device_info, wan_device_info
+from .devices import sfc_node_device_info, wan_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -481,7 +480,6 @@ async def async_setup_entry(
     # Connected clients: count of active clients, full list as an attribute.
     entities.append(PeplinkConnectedClientsSensor(coordinator))
     if coordinator.sfc_control:
-        entities.append(PeplinkSfcRelayDevicesSensor(coordinator))
         entities.append(PeplinkSfcExitNodesSensor(coordinator))
     entities.extend(
         PeplinkSimPrioritySensor(coordinator, conn)
@@ -613,10 +611,15 @@ async def async_setup_entry(
 
     @callback
     def _add_speedfusion() -> None:
-        new = [k for k in ((coordinator.data or {}).get("speedfusion") or {}) if k not in known]
+        current = (coordinator.data or {}).get("speedfusion") or {}
+        known.intersection_update(current)  # removed nodes' devices are pruned; allow re-adding
+        new = [k for k in current if k not in known]
         if new:
             known.update(new)
-            async_add_entities(PeplinkSpeedFusionStatusSensor(coordinator, key) for key in new)
+            added: list[SensorEntity] = [PeplinkSpeedFusionStatusSensor(coordinator, k) for k in new]
+            if "sfc_relay" in new and coordinator.sfc_control:
+                added.append(PeplinkSfcRelayDevicesSensor(coordinator))
+            async_add_entities(added)
 
     _add_speedfusion()
     config_entry.async_on_unload(coordinator.async_add_listener(_add_speedfusion))
@@ -1058,11 +1061,12 @@ class PeplinkSpeedFusionStatusSensor(CoordinatorEntity, SensorEntity):
         entry_id = coordinator.config_entry.entry_id
         self._profile_id = profile_id
         name = (self._profile() or {}).get("name") or f"Profile {profile_id}"
-        self._attr_name = f"SpeedFusion {name} Status"
+        # On its own exit-node device the device name says which node it is.
+        self._attr_name = "Tunnel status" if profile_id.startswith("sfc_") else f"SpeedFusion {name} Status"
         self._attr_unique_id = f"{entry_id}_speedfusion_{profile_id}_status"
         # SpeedFusion Connect exit nodes and the relay sit with their controls.
         self._attr_device_info = (
-            sfc_device_info(coordinator) if profile_id.startswith("sfc_")
+            sfc_node_device_info(coordinator, profile_id) if profile_id.startswith("sfc_")
             else DeviceInfo(identifiers={(DOMAIN, entry_id)})
         )
 
@@ -1159,7 +1163,7 @@ class PeplinkSfcRelayDevicesSensor(CoordinatorEntity, SensorEntity):
     def __init__(self, coordinator: PeplinkDataUpdateCoordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_sfc_relay_devices"
-        self._attr_device_info = sfc_device_info(coordinator)
+        self._attr_device_info = sfc_node_device_info(coordinator, "sfc_relay")
 
     @property
     def available(self) -> bool:
@@ -1179,13 +1183,13 @@ class PeplinkSfcExitNodesSensor(CoordinatorEntity, SensorEntity):
     each with its tunnel status, and the relay location, as attributes."""
 
     _attr_has_entity_name = True
-    _attr_name = "Exit nodes"
+    _attr_name = "SFC exit nodes"
     _attr_icon = "mdi:map-marker-path"
 
     def __init__(self, coordinator: PeplinkDataUpdateCoordinator) -> None:
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_sfc_exit_nodes"
-        self._attr_device_info = sfc_device_info(coordinator)
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, coordinator.config_entry.entry_id)})
 
     def _summary(self) -> tuple[str, dict[str, Any]]:
         return sfc_util.active_summary(

@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from . import wan_data, wifi
 from .const import DOMAIN
-from .devices import sfc_device_info, wan_device_info
+from .devices import wan_device_info
 from .entity_base import PeplinkControlEntity, async_join_chosen_network
 
 
@@ -36,9 +36,6 @@ async def async_setup_entry(
         if wan_data.is_starlink(conn):
             for action in ("starlink_reboot", "starlink_stow", "starlink_unstow"):
                 entities.append(PeplinkWANButton(coordinator, conn, action))
-    if coordinator.sfc_control:
-        entities += [PeplinkSfcExitNodeButton(coordinator, "add"),
-                     PeplinkSfcExitNodeButton(coordinator, "remove")]
     async_add_entities(entities)
 
 
@@ -195,33 +192,3 @@ class PeplinkWifiForgetButton(PeplinkControlEntity, ButtonEntity):
 
         await self._run(forget, f"forget '{ssid}' on WAN {wan_id}")
 
-
-class PeplinkSfcExitNodeButton(PeplinkControlEntity, ButtonEntity):
-    """Add or remove the SFC exit node picked in its select (web admin API)."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(self, coordinator: Any, which: str) -> None:
-        super().__init__(coordinator, None, f"sfc_{which}_exit_node")
-        self._which = which
-        self._attr_name = "Add exit node" if which == "add" else "Remove exit node"
-        self._attr_icon = "mdi:map-marker-plus" if which == "add" else "mdi:map-marker-remove"
-        self._attr_device_info = sfc_device_info(coordinator)
-
-    @property
-    def available(self) -> bool:
-        return super().available and self.coordinator.sfc_exit_nodes is not None
-
-    async def async_press(self) -> None:
-        code = getattr(self.coordinator, f"sfc_{self._which}_choice")
-        if not code:
-            target = "to add" if self._which == "add" else "to remove"
-            raise HomeAssistantError(f"Pick an exit node in 'Exit node {target}' first")
-        if self._which == "add":
-            action = lambda: self.coordinator.async_sfc_add_exit_node(code)  # noqa: E731
-        else:
-            action = lambda: self.coordinator.async_sfc_remove_exit_node(code)  # noqa: E731
-        await self._run(action, f"{self._which} exit node {code}")
-        # Back to "None" in the pick select.
-        setattr(self.coordinator, f"sfc_{self._which}_choice", None)
-        self.coordinator.async_update_listeners()

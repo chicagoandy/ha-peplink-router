@@ -15,9 +15,8 @@ from homeassistant.const import (
     CONF_VERIFY_SSL,
     Platform,
 )
-from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError
-import voluptuous as vol
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -64,91 +63,8 @@ PLATFORMS: list[Platform] = [
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
-SERVICE_LINK_WIFI = "link_wifi_to_sfc"
-LINK_WIFI_SCHEMA = vol.Schema({
-    vol.Optional("config_entry_id"): cv.string,
-    vol.Required("based_on"): cv.string,
-    vol.Required("ssid"): cv.string,
-    vol.Required("exit_node"): cv.string,
-})
-
-
-SERVICE_RELAY_DEVICES = "set_relay_allowed_devices"
-RELAY_DEVICES_SCHEMA = vol.Schema({
-    vol.Optional("config_entry_id"): cv.string,
-    vol.Required("devices"): vol.All(cv.ensure_list, [vol.Any(
-        cv.string, {vol.Required("serial_number"): cv.string, vol.Optional("note"): cv.string},
-    )]),
-})
-
-
-def _sfc_coordinator(hass: HomeAssistant, call: ServiceCall) -> Any:
-    """The router a SpeedFusion Connect action is for (its controls must be on)."""
-    entries = {
-        entry_id: data.get("coordinator")
-        for entry_id, data in hass.data.get(DOMAIN, {}).items()
-        if isinstance(data, dict) and data.get("coordinator") is not None
-    }
-    wanted = call.data.get("config_entry_id")
-    if wanted:
-        coordinator = entries.get(wanted)
-    else:
-        candidates = [c for c in entries.values() if c.sfc_control]
-        coordinator = candidates[0] if len(candidates) == 1 else None
-    if coordinator is None:
-        raise HomeAssistantError(
-            "Pick the Peplink router (config_entry_id); SpeedFusion Connect "
-            "controls must be on in its options"
-        )
-    if not coordinator.sfc_control:
-        raise HomeAssistantError("Turn on SpeedFusion Connect controls in the Peplink options first")
-    return coordinator
-
-
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Peplink Router component."""
-
-    async def _relay_devices(call: ServiceCall) -> None:
-        """Replace the relay's allowed devices (serial numbers, optional notes)."""
-        coordinator = _sfc_coordinator(hass, call)
-        devices = []
-        try:
-            for item in call.data["devices"]:
-                if isinstance(item, str):
-                    devices.append({"serial": sfc_util.normalize_serial(item), "note": ""})
-                else:
-                    devices.append({"serial": sfc_util.normalize_serial(item["serial_number"]),
-                                    "note": item.get("note", "")})
-            await coordinator.async_sfc_set_relay_access(devices=devices)
-        except (PeplinkCommandError, ValueError) as err:
-            raise HomeAssistantError(f"Peplink: could not set relay devices: {err}") from err
-
-    hass.services.async_register(
-        DOMAIN, SERVICE_RELAY_DEVICES, _relay_devices, schema=RELAY_DEVICES_SCHEMA
-    )
-
-    async def _link_wifi(call: ServiceCall) -> None:
-        """Create an SFC Wi-Fi network: a copy of `based_on` named `ssid`, whose
-        traffic goes out through `exit_node` (city code or select label)."""
-        coordinator = _sfc_coordinator(hass, call)
-        configured = (coordinator.sfc_exit_nodes or {}).get("configured", {})
-        exit_node = call.data["exit_node"].strip()
-        code = exit_node.upper() if exit_node.upper() in configured else None
-        if code is None:
-            try:
-                code = sfc_util.code_for_option(exit_node, configured)
-            except ValueError as err:
-                raise HomeAssistantError(str(err)) from err
-        if code is None:
-            raise HomeAssistantError("exit_node can't be Off; use the network's select to remove it")
-        try:
-            await coordinator.async_sfc_route(
-                "accessPoint", call.data["ssid"], code, call.data["based_on"]
-            )
-        except (PeplinkCommandError, ValueError) as err:
-            raise HomeAssistantError(f"Peplink: could not link Wi-Fi: {err}") from err
-
-    hass.services.async_register(DOMAIN, SERVICE_LINK_WIFI, _link_wifi, schema=LINK_WIFI_SCHEMA)
     return True
 
 
@@ -229,6 +145,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         # WAN sub-devices link to the router through its registry ID.
         coordinator.router_device_id = router_device.id
+
+        # SpeedFusion Connect exit nodes and the relay are devices under the
+        # router; remove the device of one that is gone (its entities go with
+        # it). The single SpeedFusion Connect device of 1.7.0b1/b2 is retired.
+        device_registry = dr.async_get(hass)
+        legacy = device_registry.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_sfc")})
+        if legacy is not None:
+            device_registry.async_remove_device(legacy.id)
+
+        @callback
+        def _prune_sfc_devices() -> None:
+            if not coordinator.speedfusion_read:
+                return  # don't remove devices on a failed read
+            keep = {f"{entry.entry_id}_{k}" for k in (coordinator.data or {}).get("speedfusion", {})
+                    if k.startswith("sfc_")}
+            prefix = f"{entry.entry_id}_sfc_"
+            for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id):
+                ids = {i for d, i in device.identifiers if d == DOMAIN}
+                if any(i.startswith(prefix) for i in ids) and not ids & keep:
+                    device_registry.async_remove_device(device.id)
+
+        entry.async_on_unload(coordinator.async_add_listener(_prune_sfc_devices))
 
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -385,9 +323,8 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.sfc_relay: dict[str, Any] | None = None  # sfc.parse_relay
         self.sfc_relay_access: dict[str, Any] | None = None  # sfc.parse_relay_access
         self.sfc_relay_incoming: list[dict[str, Any]] = []
-        self.sfc_add_choice: str | None = None  # city code picked in "Exit node to add"
-        self.sfc_remove_choice: str | None = None
         self._sfc_at: float | None = None
+        self.speedfusion_read = False  # last status.pepvpn read worked
         self._wifi_saved_at: float | None = None
 
     @property
@@ -445,6 +382,10 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_sfc_remove_exit_node(self, code: str) -> None:
         await self._async_sfc_change(lambda: self.api.remove_sfc_exit_node(code))
+
+    async def async_sfc_apply(self, plan: dict[str, Any]) -> None:
+        """Apply Configure > SpeedFusion Connect (see PeplinkAPI.apply_sfc_plan)."""
+        await self._async_sfc_change(lambda: self.api.apply_sfc_plan(plan, self._wan_ids()))
 
     async def async_sfc_set_relay(self, code: str | None) -> None:
         await self._async_sfc_change(lambda: self.api.set_sfc_relay(code, self._wan_ids()))
@@ -660,6 +601,9 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if isinstance(speedfusion, Exception):
                 _LOGGER.debug("SpeedFusion status unavailable: %s", speedfusion)
                 speedfusion = {}
+                self.speedfusion_read = False
+            else:
+                self.speedfusion_read = True
             speedfusion = speedfusion_util.parse(speedfusion)
 
             device_info = {"device_info": system_info.get("device_info", {})}

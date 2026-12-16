@@ -420,3 +420,71 @@ def test_active_exit_nodes_summary() -> None:
     state, attrs = sfc.active_summary({"configured": {}}, relay, {"sfc_relay": {"status": "connected"}})
     assert state == "None"
     assert attrs["relay"] == "Dallas (DFW)" and attrs["relay_status"] == "connected"
+
+
+# --- Configure > SpeedFusion Connect planning ---------------------------------
+
+def test_ssid_names_from_capture() -> None:
+    answer = _cap("config.ssid.profile")
+    assert sfc.ssid_names(answer["response"]) == ["ssid-2"]
+
+
+def test_routing_from_selection_and_conflicts() -> None:
+    lists, conflicts = sfc.routing_from_selection({
+        "ATL": {"apps": ["ZOOM"], "clients": ["02:00:00:00:00:0a"], "wifi": {"Van-ATL": "Van"}},
+        "MIA": {"apps": ["SHPT"], "clients": [], "wifi": {}},
+    })
+    assert conflicts == []
+    assert lists["saas"] == [{"cityCode": "ATL", "service": "ZOOM", "tunnelId": 1},
+                             {"cityCode": "MIA", "service": "SHPT", "tunnelId": 1}]
+    assert lists["client"] == [{"cityCode": "ATL", "mac": "02:00:00:00:00:0A", "tunnelId": 1}]
+    assert lists["accessPoint"] == [{"cityCode": "ATL", "referenceSsid": "Van", "ssid": "Van-ATL", "tunnelId": 1}]
+    _, conflicts = sfc.routing_from_selection({"ATL": {"apps": ["ZOOM"]}, "MIA": {"apps": ["ZOOM"]}})
+    assert conflicts == ["ZOOM: ATL, MIA"]
+
+
+def test_only_changed_lists_are_sent() -> None:
+    current = sfc.lists_from_routing(sfc.parse_routing(call(31)["response"]["response"]) | {
+        "client": {}, "accessPoint": {}})
+    same, _ = sfc.routing_from_selection({"ATL": {"apps": ["ZOOM"]}, "MIA": {"apps": ["SHPT"]}})
+    assert sfc.changed_lists(current, same) == {}
+    moved, _ = sfc.routing_from_selection({"ATL": {"apps": ["ZOOM", "SHPT"]}})
+    assert list(sfc.changed_lists(current, moved)) == ["saas"]
+
+
+def test_serial_lines() -> None:
+    devices = sfc.parse_serial_lines("1111-2222-3333 Home BR1\n\n abcd-eeee-ffff\n")
+    assert devices == [{"serial": "1111-2222-3333", "note": "Home BR1"},
+                       {"serial": "ABCD-EEEE-FFFF", "note": ""}]
+    assert sfc.format_serial_lines(devices) == "1111-2222-3333 Home BR1\nABCD-EEEE-FFFF"
+    with pytest.raises(ValueError):
+        sfc.parse_serial_lines("not-a-serial")
+
+
+async def test_apply_plan_order_and_minimal_writes() -> None:
+    """Remove MIA (and its rules), add TYO, route Zoom to TYO; relay untouched."""
+    cgi_posts: list = []
+    api_posts: list = []
+    state = {"client": [], "accessPoint": [],
+             "saas": [{"cityCode": "MIA", "service": "SHPT"}]}
+    async with aiohttp.ClientSession() as session:
+        api = await _api(session)
+        with aioresponses() as m:
+            _grant(m)
+            m.get(CGI, payload=_exit_nodes_answer(), repeat=True)  # MIA + ATL
+
+            def cgi_post(url, **kwargs):
+                cgi_posts.append(kwargs["json"])
+                return CallbackResult(payload={"stat": "ok", "hash": "h2"})
+
+            m.post(CGI, callback=cgi_post, repeat=True)
+            m.get(ROUTING, callback=_routing_router(state, api_posts), repeat=True)
+            m.post(ROUTING, callback=_routing_router(state, api_posts), repeat=True)
+            m.post(APPLY, payload={"stat": "ok"}, repeat=True)
+            assert await api.connect()
+            lists, _ = sfc.routing_from_selection({"ATL": {}, "TYO": {"apps": ["ZOOM"]}})
+            await api.apply_sfc_plan({"exit_nodes": ["ATL", "TYO"], "routing": lists}, [1, 2])
+    assert [(p["action"], p.get("name") or p["list"][0]["cityCode"]) for p in cgi_posts] == [
+        ("remove", "SFC-MIA"), ("add", "TYO")]
+    assert {"action": "replace", "saas": []} in api_posts  # MIA's SharePoint rule dropped
+    assert {"action": "replace", "saas": [{"cityCode": "TYO", "service": "ZOOM", "tunnelId": 1}]} in api_posts

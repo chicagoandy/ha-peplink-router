@@ -1172,6 +1172,43 @@ class PeplinkAPI:
     async def get_sfc_relay_incoming(self) -> dict[str, Any]:
         return await self._cgi_get(sfc.RELAY_INCOMING_FUNC)
 
+    async def get_ssid_names(self) -> list[str]:
+        """Wi-Fi network names on the router (documented config.ssid.profile)."""
+        return sfc.ssid_names(await self._get("config.ssid.profile"))
+
+    async def apply_sfc_plan(self, plan: dict[str, Any], wan_ids: list[int]) -> None:
+        """Make the router match Configure > SpeedFusion Connect.
+
+        plan: {"exit_nodes": [codes], "routing": {kind: list}, "relay": code or None,
+        "access": {"network", "device", "devices"} or None}. Order: remove exit
+        nodes no longer wanted (and their rules), add new ones (max 3), send the
+        routing lists that changed, then relay location and access.
+        """
+        nodes = sfc.parse_exit_nodes(await self.get_sfc_exit_nodes()) or {}
+        configured = set(nodes.get("configured", {}))
+        wanted = list(plan.get("exit_nodes", []))
+        for code in sorted(configured - set(wanted)):
+            await self.remove_sfc_exit_node(code)
+        for code in wanted:
+            if code not in configured:
+                await self.add_sfc_exit_node(code, wan_ids)
+
+        if "routing" in plan:
+            current = sfc.lists_from_routing(await self.get_sfc_routing())
+            changes = sfc.changed_lists(current, plan["routing"])
+            for kind, items in changes.items():
+                await self._post(sfc.ROUTING_FUNC, {"action": "replace", kind: items})
+            if changes:
+                await self.apply_config()
+
+        if "relay" in plan:
+            await self.set_sfc_relay(plan["relay"], wan_ids)
+        access = plan.get("access")
+        if access:
+            now = sfc.parse_relay_access(await self.get_sfc_relay_access()) or {}
+            if any(now.get(k) != access.get(k) for k in ("network", "device", "devices")):
+                await self.set_sfc_relay_access(**access)
+
     async def get_sfc_routing(self) -> dict[str, Any]:
         """App, Wi-Fi and client routing (documented config.speedfusionConnectProtect).
 

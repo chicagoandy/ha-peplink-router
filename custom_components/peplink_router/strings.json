@@ -84,7 +84,61 @@
           "tracked_clients": "Clients to track",
           "sfc_control": "SpeedFusion Connect controls (beta)"
         }
+      },
+      "init": {
+        "title": "Peplink options",
+        "menu_options": {
+          "settings": "Settings",
+          "sfc": "SpeedFusion Connect (beta)"
+        }
+      },
+      "sfc": {
+        "title": "SpeedFusion Connect: exit nodes",
+        "description": "Pick the SpeedFusion Connect locations your traffic can exit through (up to 3). Next you choose, for each one, which apps, clients and Wi-Fi networks use it, then relay mode. Nothing changes on the router until you submit the last page.",
+        "data": {
+          "exit_nodes": "Exit nodes"
+        }
+      },
+      "sfc_node": {
+        "title": "Through {node}",
+        "description": "Choose what goes out through {node}. Something can use only one exit node; the router decides by app first, then Wi-Fi network, then client.",
+        "data": {
+          "apps": "Apps",
+          "clients": "Clients",
+          "wifi": "SFC Wi-Fi networks (untick to remove)",
+          "new_wifi_base": "New SFC Wi-Fi network: copy of",
+          "new_wifi_name": "New SFC Wi-Fi network: name"
+        },
+        "data_description": {
+          "new_wifi_base": "Creates a Wi-Fi network with the same settings (password included) whose traffic exits through this node.",
+          "new_wifi_name": "Name (SSID) of the new network."
+        }
+      },
+      "sfc_relay": {
+        "title": "SpeedFusion Connect: relay mode",
+        "description": "Relay mode lets other Peplink devices on your account come in through this router. Submitting saves all SpeedFusion Connect pages to the router.",
+        "data": {
+          "relay_location": "Relay location",
+          "relay_network": "Network access",
+          "relay_device": "Device access",
+          "allowed_devices": "Allowed devices"
+        },
+        "data_description": {
+          "relay_location": "Off, or the city the relay runs at.",
+          "allowed_devices": "Used with 'Block all except the allowed list'. One serial number (XXXX-XXXX-XXXX) per line, optionally followed by a note."
+        }
       }
+    },
+    "error": {
+      "too_many_exit_nodes": "Pick at most 3 exit nodes.",
+      "new_wifi_incomplete": "To add a Wi-Fi network, choose the network to copy and enter a name.",
+      "wifi_name_taken": "A Wi-Fi network with that name already exists.",
+      "invalid_serial": "Enter serial numbers as XXXX-XXXX-XXXX, one per line.",
+      "routing_conflict": "These are chosen for more than one exit node: {error}",
+      "sfc_failed": "The router refused a change: {error}"
+    },
+    "abort": {
+      "sfc_unavailable": "Could not read the SpeedFusion Connect settings from the router. Check that it is reachable and try again."
     }
   },
   "services": {
@@ -131,42 +185,6 @@
         "recovery_retries": {
           "name": "Recovery retries",
           "description": "Successful checks in a row before a failed WAN is used again."
-        }
-      }
-    },
-    "link_wifi_to_sfc": {
-      "name": "Link Wi-Fi to SpeedFusion Connect",
-      "description": "Creates a Wi-Fi network whose traffic goes out through a SpeedFusion Connect exit node, like the web admin's Link Wi-Fi to SFC. It copies an existing network's settings, password included. Needs SpeedFusion Connect controls on in the options. To change its exit node or remove it, use the network's select on the SpeedFusion Connect device.",
-      "fields": {
-        "config_entry_id": {
-          "name": "Router",
-          "description": "The Peplink router. Not needed with only one router that has SpeedFusion Connect controls on."
-        },
-        "based_on": {
-          "name": "Based on",
-          "description": "Existing Wi-Fi network (SSID) on the router to copy."
-        },
-        "ssid": {
-          "name": "New network name",
-          "description": "Name (SSID) of the new network."
-        },
-        "exit_node": {
-          "name": "Exit node",
-          "description": "City code of one of the router's exit nodes, e.g. ATL, or its label, e.g. Atlanta (ATL)."
-        }
-      }
-    },
-    "set_relay_allowed_devices": {
-      "name": "Set relay allowed devices",
-      "description": "Replaces the list of remote Peplink devices allowed in through the SpeedFusion Connect relay. It applies when Relay device access is 'Block all except the allowed list'. An empty list allows none. Needs SpeedFusion Connect controls on.",
-      "fields": {
-        "config_entry_id": {
-          "name": "Router",
-          "description": "The Peplink router. Not needed with only one router that has SpeedFusion Connect controls on."
-        },
-        "devices": {
-          "name": "Devices",
-          "description": "Serial numbers (XXXX-XXXX-XXXX). Each item is either the serial number as text, or an object with serial_number and an optional note."
         }
       }
     }
