@@ -49,7 +49,7 @@ from . import clients as client_util
 from . import speedfusion as speedfusion_util
 from . import sims as sim_util
 from . import wifi as wifi_util
-from .devices import wan_device_info
+from .devices import sfc_device_info, wan_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -479,6 +479,8 @@ async def async_setup_entry(
 
     # Connected clients: count of active clients, full list as an attribute.
     entities.append(PeplinkConnectedClientsSensor(coordinator))
+    if coordinator.sfc_control:
+        entities.append(PeplinkSfcRelayDevicesSensor(coordinator))
     entities.extend(
         PeplinkSimPrioritySensor(coordinator, conn)
         for conn in coordinator.data.get("wan_status", {}).get("connection", [])
@@ -1133,3 +1135,34 @@ class PeplinkSimPrioritySensor(CoordinatorEntity, SensorEntity):
             "groups": priority.get("groups", []),
             "disabled": priority.get("disabled", []),
         }
+
+
+class PeplinkSfcRelayDevicesSensor(CoordinatorEntity, SensorEntity):
+    """Remote devices connected in through the SFC relay (0 while relay is off).
+
+    The list (as the router reports it) is in 'devices'.
+    """
+
+    _attr_has_entity_name = True
+    _attr_name = "Relay devices"
+    _attr_icon = "mdi:account-network"
+    _attr_native_unit_of_measurement = "devices"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _unrecorded_attributes = frozenset({"devices"})
+
+    def __init__(self, coordinator: PeplinkDataUpdateCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_sfc_relay_devices"
+        self._attr_device_info = sfc_device_info(coordinator)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.sfc_relay is not None
+
+    @property
+    def native_value(self) -> int:
+        return len(self.coordinator.sfc_relay_incoming)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"devices": self.coordinator.sfc_relay_incoming}

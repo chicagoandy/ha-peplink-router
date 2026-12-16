@@ -73,30 +73,64 @@ LINK_WIFI_SCHEMA = vol.Schema({
 })
 
 
+SERVICE_RELAY_DEVICES = "set_relay_allowed_devices"
+RELAY_DEVICES_SCHEMA = vol.Schema({
+    vol.Optional("config_entry_id"): cv.string,
+    vol.Required("devices"): vol.All(cv.ensure_list, [vol.Any(
+        cv.string, {vol.Required("serial_number"): cv.string, vol.Optional("note"): cv.string},
+    )]),
+})
+
+
+def _sfc_coordinator(hass: HomeAssistant, call: ServiceCall) -> Any:
+    """The router a SpeedFusion Connect action is for (its controls must be on)."""
+    entries = {
+        entry_id: data.get("coordinator")
+        for entry_id, data in hass.data.get(DOMAIN, {}).items()
+        if isinstance(data, dict) and data.get("coordinator") is not None
+    }
+    wanted = call.data.get("config_entry_id")
+    if wanted:
+        coordinator = entries.get(wanted)
+    else:
+        candidates = [c for c in entries.values() if c.sfc_control]
+        coordinator = candidates[0] if len(candidates) == 1 else None
+    if coordinator is None:
+        raise HomeAssistantError(
+            "Pick the Peplink router (config_entry_id); SpeedFusion Connect "
+            "controls must be on in its options"
+        )
+    if not coordinator.sfc_control:
+        raise HomeAssistantError("Turn on SpeedFusion Connect controls in the Peplink options first")
+    return coordinator
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Peplink Router component."""
+
+    async def _relay_devices(call: ServiceCall) -> None:
+        """Replace the relay's allowed devices (serial numbers, optional notes)."""
+        coordinator = _sfc_coordinator(hass, call)
+        devices = []
+        try:
+            for item in call.data["devices"]:
+                if isinstance(item, str):
+                    devices.append({"serial": sfc_util.normalize_serial(item), "note": ""})
+                else:
+                    devices.append({"serial": sfc_util.normalize_serial(item["serial_number"]),
+                                    "note": item.get("note", "")})
+            await coordinator.async_sfc_set_relay_access(devices=devices)
+        except (PeplinkCommandError, ValueError) as err:
+            raise HomeAssistantError(f"Peplink: could not set relay devices: {err}") from err
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_RELAY_DEVICES, _relay_devices, schema=RELAY_DEVICES_SCHEMA
+    )
 
     async def _link_wifi(call: ServiceCall) -> None:
         """Create an SFC Wi-Fi network: a copy of `based_on` named `ssid`, whose
         traffic goes out through `exit_node` (city code or select label)."""
-        entries = {
-            entry_id: data.get("coordinator")
-            for entry_id, data in hass.data.get(DOMAIN, {}).items()
-            if isinstance(data, dict) and data.get("coordinator") is not None
-        }
-        wanted = call.data.get("config_entry_id")
-        if wanted:
-            coordinator = entries.get(wanted)
-        else:
-            candidates = [c for c in entries.values() if c.sfc_control]
-            coordinator = candidates[0] if len(candidates) == 1 else None
-        if coordinator is None:
-            raise HomeAssistantError(
-                "Pick the Peplink router (config_entry_id); SpeedFusion Connect "
-                "controls must be on in its options"
-            )
-        if not coordinator.sfc_control:
-            raise HomeAssistantError("Turn on SpeedFusion Connect controls in the Peplink options first")
+        coordinator = _sfc_coordinator(hass, call)
         configured = (coordinator.sfc_exit_nodes or {}).get("configured", {})
         exit_node = call.data["exit_node"].strip()
         code = exit_node.upper() if exit_node.upper() in configured else None
@@ -348,6 +382,9 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # (sfc.parse_exit_nodes) and routing (sfc.parse_routing), None until read.
         self.sfc_exit_nodes: dict[str, Any] | None = None
         self.sfc_routing: dict[str, Any] | None = None
+        self.sfc_relay: dict[str, Any] | None = None  # sfc.parse_relay
+        self.sfc_relay_access: dict[str, Any] | None = None  # sfc.parse_relay_access
+        self.sfc_relay_incoming: list[dict[str, Any]] = []
         self.sfc_add_choice: str | None = None  # city code picked in "Exit node to add"
         self.sfc_remove_choice: str | None = None
         self._sfc_at: float | None = None
@@ -367,6 +404,22 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.sfc_routing = await self.api.get_sfc_routing()
         except Exception as err:
             _LOGGER.debug("SFC routing unavailable: %s", err)
+        try:
+            self.sfc_relay = sfc_util.parse_relay(await self.api.get_sfc_relay())
+            self.sfc_relay_access = sfc_util.parse_relay_access(await self.api.get_sfc_relay_access())
+        except Exception as err:
+            _LOGGER.debug("SFC relay unavailable: %s", err)
+        await self._async_refresh_relay_incoming()
+
+    async def _async_refresh_relay_incoming(self) -> None:
+        """Who is connected through the relay (every poll while relay is on)."""
+        if not (self.sfc_relay or {}).get("node"):
+            self.sfc_relay_incoming = []
+            return
+        try:
+            self.sfc_relay_incoming = sfc_util.parse_incoming(await self.api.get_sfc_relay_incoming())
+        except Exception as err:
+            _LOGGER.debug("SFC relay devices unavailable: %s", err)
 
     def _wan_ids(self) -> list[int]:
         ids = []
@@ -391,6 +444,12 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_sfc_remove_exit_node(self, code: str) -> None:
         await self._async_sfc_change(lambda: self.api.remove_sfc_exit_node(code))
+
+    async def async_sfc_set_relay(self, code: str | None) -> None:
+        await self._async_sfc_change(lambda: self.api.set_sfc_relay(code, self._wan_ids()))
+
+    async def async_sfc_set_relay_access(self, **changes: Any) -> None:
+        await self._async_sfc_change(lambda: self.api.set_sfc_relay_access(**changes))
 
     async def async_sfc_route(
         self, kind: str, key: str, code: str | None, reference: str | None = None
@@ -622,10 +681,11 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self._async_poll_wifi_results()
             # Saved networks change rarely: at start, every 10 min, and after
             # a join/forget (the platforms call async_refresh_wifi_saved).
-            if self.sfc_control and (
-                self._sfc_at is None or time.monotonic() - self._sfc_at > 600
-            ):
-                await self.async_refresh_sfc()
+            if self.sfc_control:
+                if self._sfc_at is None or time.monotonic() - self._sfc_at > 600:
+                    await self.async_refresh_sfc()
+                else:
+                    await self._async_refresh_relay_incoming()
             if self._wifi_saved_at is None or time.monotonic() - self._wifi_saved_at > 600:
                 await self.async_refresh_wifi_saved()
 

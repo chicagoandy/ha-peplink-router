@@ -261,3 +261,134 @@ def test_recorded_no_exit_nodes() -> None:
     assert nodes["configured"] == {} and len(nodes["available"]) == 41
     assert nodes["hash"] == "REDACTED"
     assert sfc.options(nodes["configured"]) == ["Off"]
+
+
+# --- Relay mode (tests/fixtures/webui/sfc-relay, sfc-relay-access) -----------
+
+RELAY = Path(__file__).parent / "fixtures" / "webui" / "sfc-relay"
+ACCESS = Path(__file__).parent / "fixtures" / "webui" / "sfc-relay-access"
+
+
+def rcall(folder: Path, n: int) -> dict:
+    return json.loads(next(folder.glob(f"{n:02d}_*.json")).read_text())
+
+
+def test_relay_off_and_on_reads() -> None:
+    off = sfc.parse_relay(rcall(RELAY, 5)["response"])
+    assert off["node"] is None and len(off["available"]) == 18
+    assert off["available"]["DFW"] == "Dallas (DFW)" and "auto" not in off["available"]
+    on = sfc.parse_relay(rcall(RELAY, 15)["response"])
+    assert on["node"] == {"code": "DFW", "id": 60000, "name": "SFC-RELAY-SERVER-DFW",
+                          "label": "Dallas (DFW)"}
+    assert "shareCode" not in json.dumps(on)  # the secret never leaves the parser
+
+
+def test_relay_bodies_match_the_web_admin() -> None:
+    assert sfc.relay_add_body("DFW", [1, 2, 3, 4, 5], "REDACTED") == rcall(RELAY, 15)["body"]
+    node = {"id": 60000, "name": "SFC-RELAY-SERVER-DFW"}
+    assert sfc.relay_remove_body(node, "REDACTED") == rcall(RELAY, 18)["body"]
+
+
+def test_relay_access_reads_and_bodies() -> None:
+    default = sfc.parse_relay_access(rcall(RELAY, 4)["response"])
+    assert default["network"] == sfc.NETWORK_ALL and default["device"] == sfc.DEVICE_ALL
+    assert default["devices"] == []
+
+    listed = sfc.parse_relay_access(rcall(ACCESS, 3)["response"])
+    assert listed["network"] == sfc.NETWORK_PROTECT and listed["device"] == sfc.DEVICE_LIST
+    assert listed["devices"] == [{"serial": "serialnumber-1", "note": "test"}]
+
+    # Protect private, allow all: what the web admin sent first (sfc-relay #7).
+    assert sfc.relay_access_body(sfc.NETWORK_PROTECT, sfc.DEVICE_ALL, [], "REDACTED") == \
+        rcall(RELAY, 7)["body"]
+    # Allowed list with one device (sfc-relay-access #3; serial is a placeholder there).
+    built = sfc.relay_access_body(sfc.NETWORK_PROTECT, sfc.DEVICE_LIST,
+                                  [{"serial": "1111-2222-3333", "note": "test"}], "REDACTED")
+    sent = rcall(ACCESS, 3)["body"]
+    assert {**built, "deviceList": None} == {**sent, "deviceList": None}
+    assert built["deviceList"] == [{"allow": True, "note": "test", "serialNumber": "1111-2222-3333"}]
+    # All networks: no networkAccess at all, as the router reports it.
+    assert "networkAccess" not in sfc.relay_access_body(sfc.NETWORK_ALL, sfc.DEVICE_ALL, [], "h")
+
+
+def test_serials() -> None:
+    assert sfc.normalize_serial(" abcd-1234-ef56 ") == "ABCD-1234-EF56"
+    for bad in ("1234", "ABCD-1234-EF5", "ABCD_1234_EF56", ""):
+        with pytest.raises(ValueError):
+            sfc.normalize_serial(bad)
+
+
+def test_incoming_devices() -> None:
+    assert sfc.parse_incoming(rcall(RELAY, 6)["response"]) == []  # none connected
+    assert sfc.parse_incoming({"stat": "ok", "response": [{"name": "Home"}]}) == [{"name": "Home"}]
+    assert sfc.parse_incoming({"stat": "ok", "response": {"order": [1], "1": {"name": "x"}}}) == [{"name": "x"}]
+
+
+def _relay_answer(node_code: str | None) -> dict:
+    answer = json.loads(json.dumps(rcall(RELAY, 15 if node_code else 5)["response"]))
+    answer["hash"] = "h1"
+    if node_code and node_code != "DFW":
+        answer["response"]["60000"]["cityCode"] = node_code
+        answer["response"]["60000"]["name"] = f"SFC-RELAY-SERVER-{node_code}"
+    return answer
+
+
+async def _relay_run(start: str | None, target: str | None) -> list:
+    posts: list = []
+    async with aiohttp.ClientSession() as session:
+        api = await _api(session)
+        with aioresponses() as m:
+            _grant(m)
+            m.get(CGI, payload=_relay_answer(start), repeat=True)
+
+            def cgi_post(url, **kwargs):
+                posts.append(kwargs["json"])
+                return CallbackResult(payload={"stat": "ok", "hash": "h2"})
+
+            m.post(CGI, callback=cgi_post, repeat=True)
+            m.post(APPLY, payload={"stat": "ok"}, repeat=True)
+            assert await api.connect()
+            await api.set_sfc_relay(target, [1, 2, 3, 4, 5])
+    return posts
+
+
+async def test_relay_on() -> None:
+    posts = await _relay_run(None, "TYO")
+    assert [p["action"] for p in posts] == ["add"]
+    assert posts[0]["list"][0]["cityCode"] == "TYO" and posts[0]["hash"] == "h1"
+
+
+async def test_relay_move_removes_then_adds_with_the_new_hash() -> None:
+    posts = await _relay_run("DFW", "TYO")
+    assert [p["action"] for p in posts] == ["remove", "add"]
+    assert posts[1]["hash"] == "h2"
+
+
+async def test_relay_off_and_unchanged() -> None:
+    assert [p["action"] for p in await _relay_run("DFW", None)] == ["remove"]
+    assert await _relay_run("DFW", "DFW") == []
+    with pytest.raises(ValueError):
+        await _relay_run(None, "ATL")  # Atlanta offers no relay
+
+
+async def test_relay_access_keeps_what_is_not_changed() -> None:
+    posts: list = []
+    current = json.loads(json.dumps(rcall(ACCESS, 3)["response"]))
+    current["hash"] = "h1"
+    async with aiohttp.ClientSession() as session:
+        api = await _api(session)
+        with aioresponses() as m:
+            _grant(m)
+            m.get(CGI, payload=current, repeat=True)
+
+            def cgi_post(url, **kwargs):
+                posts.append(kwargs["json"])
+                return CallbackResult(payload={"stat": "ok"})
+
+            m.post(CGI, callback=cgi_post, repeat=True)
+            m.post(APPLY, payload={"stat": "ok"}, repeat=True)
+            assert await api.connect()
+            await api.set_sfc_relay_access(network=sfc.NETWORK_ALL)
+    body = posts[0]
+    assert "networkAccess" not in body and body["deviceAccess"] == "white"
+    assert body["deviceList"][0]["note"] == "test" and body["hash"] == "h1"

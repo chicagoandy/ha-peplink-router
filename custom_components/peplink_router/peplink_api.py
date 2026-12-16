@@ -1091,13 +1091,7 @@ class PeplinkAPI:
         Undocumented: config.speedfusionConnectProtect.profile as the web
         admin's Choose SFC Location page reads it. Parse with sfc.parse_exit_nodes.
         """
-        answer = await self._make_api_request(
-            sfc.EXIT_NODE_FUNC, public_api=False, reference="yes", webui="yes", hash="true"
-        )
-        if not isinstance(answer, dict) or answer.get("stat") != "ok":
-            message = answer.get("message") if isinstance(answer, dict) else answer
-            raise PeplinkCommandError(f"{sfc.EXIT_NODE_FUNC}: {message}")
-        return answer
+        return await self._cgi_get(sfc.EXIT_NODE_FUNC, reference="yes", webui="yes", hash="true")
 
     async def add_sfc_exit_node(self, code: str, wan_ids: list[int]) -> None:
         """Add an SFC exit node (city code, e.g. "MIA"), then apply (web-UI API)."""
@@ -1126,6 +1120,57 @@ class PeplinkAPI:
                 await self._post(sfc.ROUTING_FUNC, {"action": "replace", kind: kept})
         await self._cgi_post(sfc.remove_body(node, nodes.get("hash")))
         await self.apply_config()
+
+    async def _cgi_get(self, func: str, **params: str) -> dict[str, Any]:
+        answer = await self._make_api_request(func, public_api=False, **params)
+        if not isinstance(answer, dict) or answer.get("stat") != "ok":
+            message = answer.get("message") if isinstance(answer, dict) else answer
+            raise PeplinkCommandError(f"{func}: {message}")
+        return answer
+
+    async def get_sfc_relay(self) -> dict[str, Any]:
+        """Relay mode: the relay (if on), its 18-ish locations and the hash (web-UI API)."""
+        return await self._cgi_get(sfc.RELAY_FUNC, reference="yes", webui="yes", hash="true")
+
+    async def set_sfc_relay(self, code: str | None, wan_ids: list[int]) -> None:
+        """Turn relay mode on at city `code` (moving it if it is elsewhere), or off (None)."""
+        relay = sfc.parse_relay(await self.get_sfc_relay()) or {}
+        node = relay.get("node")
+        if node and node["code"] == code:
+            return
+        if code is not None and code not in relay.get("available", {}):
+            raise ValueError(f"{code!r} is not a relay location this router offers")
+        if node:
+            removed = await self._cgi_post(sfc.relay_remove_body(node, relay.get("hash")))
+            relay["hash"] = removed.get("hash", relay.get("hash"))
+        if code is not None:
+            await self._cgi_post(sfc.relay_add_body(code, wan_ids, relay.get("hash")))
+        await self.apply_config()
+
+    async def get_sfc_relay_access(self) -> dict[str, Any]:
+        return await self._cgi_get(sfc.RELAY_ACCESS_FUNC, hash="true")
+
+    async def set_sfc_relay_access(
+        self,
+        network: str | None = None,
+        device: str | None = None,
+        devices: list[dict[str, str]] | None = None,
+    ) -> None:
+        """Change relay Network Access, Device Access and/or the allowed devices
+        (each None keeps the current value), then apply."""
+        current = sfc.parse_relay_access(await self.get_sfc_relay_access())
+        if current is None:
+            raise PeplinkCommandError(f"{sfc.RELAY_ACCESS_FUNC}: no answer")
+        await self._cgi_post(sfc.relay_access_body(
+            network or current["network"],
+            device or current["device"],
+            current["devices"] if devices is None else devices,
+            current["hash"],
+        ))
+        await self.apply_config()
+
+    async def get_sfc_relay_incoming(self) -> dict[str, Any]:
+        return await self._cgi_get(sfc.RELAY_INCOMING_FUNC)
 
     async def get_sfc_routing(self) -> dict[str, Any]:
         """App, Wi-Fi and client routing (documented config.speedfusionConnectProtect).

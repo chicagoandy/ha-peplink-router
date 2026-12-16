@@ -48,6 +48,9 @@ async def async_setup_entry(
         entities += [PeplinkSfcClientSelect(coordinator, mac) for mac in tracked]
         services = (coordinator.sfc_routing or {}).get("services", {})
         entities += [PeplinkSfcAppSelect(coordinator, code, name) for code, name in services.items()]
+        entities += [PeplinkSfcRelayLocationSelect(coordinator),
+                     PeplinkSfcRelayAccessSelect(coordinator, "network"),
+                     PeplinkSfcRelayAccessSelect(coordinator, "device")]
     async_add_entities(entities)
 
     if coordinator.sfc_control:
@@ -383,3 +386,77 @@ class PeplinkSfcWifiSelect(_PeplinkSfcRouteSelect):
     def extra_state_attributes(self) -> dict[str, Any]:
         entry = (self._routing().get("accessPoint") or {}).get(self._ssid) or {}
         return {"based_on": entry.get("reference")}
+
+
+class PeplinkSfcRelayLocationSelect(PeplinkControlEntity, SelectEntity):
+    """Relay mode: Off, or the SFC city the relay runs at (lets other Peplink
+    devices on your account come in through this router)."""
+
+    _attr_name = "Relay location"
+    _attr_icon = "mdi:transit-connection-variant"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: Any) -> None:
+        super().__init__(coordinator, None, "sfc_relay_location")
+        self._attr_device_info = sfc_device_info(coordinator)
+
+    def _relay(self) -> dict[str, Any]:
+        return self.coordinator.sfc_relay or {}
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.sfc_relay is not None
+
+    @property
+    def options(self) -> list[str]:
+        return [sfc.OFF] + list(self._relay().get("available", {}).values())
+
+    @property
+    def current_option(self) -> str | None:
+        node = self._relay().get("node")
+        return node["label"] if node else sfc.OFF
+
+    async def async_select_option(self, option: str) -> None:
+        code = None
+        if option != sfc.OFF:
+            code = next((c for c, lbl in self._relay().get("available", {}).items() if lbl == option), None)
+            if code is None:
+                raise HomeAssistantError(f"{option!r} is not a relay location")
+        await self._run(
+            lambda: self.coordinator.async_sfc_set_relay(code),
+            "turn relay mode off" if code is None else f"run the relay at {option}",
+        )
+
+
+class PeplinkSfcRelayAccessSelect(PeplinkControlEntity, SelectEntity):
+    """Relay Network Access or Device Access, as on the web admin's relay page."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: Any, which: str) -> None:
+        super().__init__(coordinator, None, f"sfc_relay_{which}_access")
+        self._which = which
+        self._attr_name = "Relay network access" if which == "network" else "Relay device access"
+        self._attr_icon = "mdi:lan" if which == "network" else "mdi:shield-account"
+        self._attr_options = sfc.NETWORK_OPTIONS if which == "network" else sfc.DEVICE_OPTIONS
+        self._attr_device_info = sfc_device_info(coordinator)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.sfc_relay_access is not None
+
+    @property
+    def current_option(self) -> str | None:
+        return (self.coordinator.sfc_relay_access or {}).get(self._which)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self._which != "device":
+            return None
+        return {"allowed_devices": (self.coordinator.sfc_relay_access or {}).get("devices", [])}
+
+    async def async_select_option(self, option: str) -> None:
+        await self._run(
+            lambda: self.coordinator.async_sfc_set_relay_access(**{self._which: option}),
+            f"set relay {self._which} access to {option}",
+        )

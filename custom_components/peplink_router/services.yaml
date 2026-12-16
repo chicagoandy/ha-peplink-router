@@ -91,3 +91,16 @@ link_wifi_to_sfc:
       example: ATL
       selector:
         text:
+
+set_relay_allowed_devices:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: peplink_router
+    devices:
+      required: true
+      example: '["1111-2222-3333", {"serial_number": "4444-5555-6666", "note": "Home BR1"}]'
+      selector:
+        object:

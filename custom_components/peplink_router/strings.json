@@ -155,6 +155,20 @@
           "description": "City code of one of the router's exit nodes, e.g. ATL, or its label, e.g. Atlanta (ATL)."
         }
       }
+    },
+    "set_relay_allowed_devices": {
+      "name": "Set relay allowed devices",
+      "description": "Replaces the list of remote Peplink devices allowed in through the SpeedFusion Connect relay. It applies when Relay device access is 'Block all except the allowed list'. An empty list allows none. Needs SpeedFusion Connect controls on.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Router",
+          "description": "The Peplink router. Not needed with only one router that has SpeedFusion Connect controls on."
+        },
+        "devices": {
+          "name": "Devices",
+          "description": "Serial numbers (XXXX-XXXX-XXXX), each either as text or as {serial_number, note}."
+        }
+      }
     }
   }
 }

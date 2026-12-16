@@ -212,3 +212,129 @@ def option_for_code(code: str | None, configured: dict[str, dict[str, Any]]) -> 
         return OFF
     node = configured.get(code)
     return node["label"] if node else code
+
+
+# ---- Relay mode (web-UI API; tests/fixtures/webui/sfc-relay*) ----------------
+#
+# config.speedfusionConnectRelay: one relay at most, at one of fewer cities
+# (18 on fw 8.5.2); add/remove like exit nodes, the profile carrying
+# speedfusionConnectRelay.shareCode (the router fills it in; it is a secret
+# and never exposed). config.speedfusionConnectRelay.accessControl: who may
+# come in. status.speedfusionConnectRelay.incomingDevice: who is connected.
+
+RELAY_FUNC = "config.speedfusionConnectRelay"
+RELAY_ACCESS_FUNC = "config.speedfusionConnectRelay.accessControl"
+RELAY_INCOMING_FUNC = "status.speedfusionConnectRelay.incomingDevice"
+
+NETWORK_ALL = "All networks"
+NETWORK_PROTECT = "Protect private networks"
+NETWORK_OPTIONS = [NETWORK_ALL, NETWORK_PROTECT]
+DEVICE_ALL = "Allow all remote devices"
+DEVICE_LIST = "Block all except the allowed list"
+DEVICE_OPTIONS = [DEVICE_ALL, DEVICE_LIST]
+_SERIAL = re.compile(r"^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$")
+
+
+def parse_relay(answer: Any) -> dict[str, Any] | None:
+    """{"hash", "node": {code, id, name, label} or None, "available": {code: label}}."""
+    if not isinstance(answer, dict) or answer.get("stat") != "ok":
+        return None
+    resp = answer.get("response") if isinstance(answer.get("response"), dict) else {}
+    reference = resp.get("reference") if isinstance(resp.get("reference"), dict) else {}
+    available = {
+        loc["cityCode"]: label(loc)
+        for loc in reference.get("location") or []
+        if isinstance(loc, dict) and isinstance(loc.get("cityCode"), str)
+        and _CODE.match(loc["cityCode"]) and loc["cityCode"] != "auto"
+    }
+    node = None
+    order = resp.get("order")
+    for pid in order if isinstance(order, list) else []:
+        profile = resp.get(str(pid))
+        if isinstance(profile, dict) and isinstance(profile.get("cityCode"), str):
+            code = profile["cityCode"]
+            node = {"code": code, "id": int(pid),
+                    "name": profile.get("name") or f"SFC-RELAY-SERVER-{code}",
+                    "label": available.get(code, code)}
+            break
+    return {"hash": answer.get("hash"), "node": node, "available": available}
+
+
+def relay_add_body(code: str, wan_ids: list[int], hash_: str | None) -> dict[str, Any]:
+    """The web admin's "turn relay on" request: the exit-node profile, plus an
+    empty share code for the router to fill in."""
+    body = add_body(code, wan_ids, hash_)
+    body["func"] = RELAY_FUNC
+    body["list"][0]["speedfusionConnectRelay"] = {"shareCode": ""}
+    return body
+
+
+def relay_remove_body(node: dict[str, Any], hash_: str | None) -> dict[str, Any]:
+    return {"reference": "yes", "webui": "yes", "action": "remove", "id": node["id"],
+            "name": node["name"], "func": RELAY_FUNC, "hash": hash_}
+
+
+def parse_relay_access(answer: Any) -> dict[str, Any] | None:
+    """{"hash", "network": NETWORK_*, "device": DEVICE_*, "devices": [{serial, note}]}."""
+    if not isinstance(answer, dict) or answer.get("stat") != "ok":
+        return None
+    resp = answer.get("response") if isinstance(answer.get("response"), dict) else {}
+    block = (resp.get("networkAccess") or {}).get("block") if isinstance(
+        resp.get("networkAccess"), dict) else None
+    devices = [
+        {"serial": d.get("serialNumber"), "note": d.get("note") or ""}
+        for d in resp.get("deviceList") or []
+        if isinstance(d, dict) and d.get("serialNumber") and d.get("allow", True)
+    ]
+    return {
+        "hash": answer.get("hash"),
+        "network": NETWORK_PROTECT if block == "private" else NETWORK_ALL,
+        "device": DEVICE_LIST if resp.get("deviceAccess") == "white" else DEVICE_ALL,
+        "devices": devices,
+    }
+
+
+def normalize_serial(serial: str) -> str:
+    """'abcd-1234-ef56' -> 'ABCD-1234-EF56'; ValueError if it isn't a Peplink serial."""
+    text = str(serial or "").strip().upper()
+    if not _SERIAL.match(text):
+        raise ValueError(f"{serial!r} is not a Peplink serial number (XXXX-XXXX-XXXX)")
+    return text
+
+
+def relay_access_body(network: str, device: str, devices: list[dict[str, str]],
+                      hash_: str | None) -> dict[str, Any]:
+    """The web admin's access-control Save (action replace)."""
+    if network not in NETWORK_OPTIONS or device not in DEVICE_OPTIONS:
+        raise ValueError(f"Unknown relay access {network!r} / {device!r}")
+    body: dict[str, Any] = {
+        "action": "replace",
+        "deviceAccess": "white" if device == DEVICE_LIST else None,
+        # Serials typed by the user are checked by the action (normalize_serial);
+        # the router's own list is sent back as it is.
+        "deviceList": [{"allow": True, "note": d.get("note") or "",
+                        "serialNumber": d["serial"]} for d in devices],
+        "func": RELAY_ACCESS_FUNC,
+        "hash": hash_,
+    }
+    if network == NETWORK_PROTECT:
+        body["networkAccess"] = {"block": "private"}
+    return body
+
+
+def parse_incoming(answer: Any) -> list[dict[str, Any]]:
+    """Remote devices connected through the relay. With none the router answers
+    {"stat": "ok"} without a response; the shape with devices is not recorded
+    yet, so this keeps whatever list it finds."""
+    if not isinstance(answer, dict) or answer.get("stat") != "ok":
+        return []
+    resp = answer.get("response")
+    if isinstance(resp, list):
+        return [d for d in resp if isinstance(d, dict)]
+    if isinstance(resp, dict):
+        if isinstance(resp.get("list"), list):
+            return [d for d in resp["list"] if isinstance(d, dict)]
+        order = resp.get("order")
+        if isinstance(order, list):
+            return [resp[str(k)] for k in order if isinstance(resp.get(str(k)), dict)]
+    return []

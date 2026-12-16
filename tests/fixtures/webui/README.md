@@ -62,3 +62,15 @@ Relay has its own functions (all undocumented, web-UI API):
   apply. Other Network/Device Access values not recorded yet.
 - `status.speedfusionConnectRelay.incomingDevice` (#6): `{"stat": "ok"}`
   with no devices connected.
+
+## sfc-relay-access (2026-12-16)
+
+Relay access control, two saves (relay off):
+- #3: Device Access "Block all except the allowed list" is `deviceAccess:
+  "white"` with `deviceList: [{serialNumber, note, allow: true}]` (a test
+  serial, scrubbed); Network Access "Protect private networks" is
+  `networkAccess: {block: "private"}`.
+- #7: the device removed: `deviceList: []`.
+"Allow all remote devices" was read as `deviceAccess: ""` and sent as `null`
+(sfc-relay #4, #7). "All networks" was read as no `networkAccess` at all
+(sfc-relay #4); a save with it was not recorded.
