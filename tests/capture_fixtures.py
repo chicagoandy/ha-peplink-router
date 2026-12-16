@@ -52,11 +52,21 @@ ENDPOINTS: list[tuple[str, str]] = [
     ("status.client.detail", "/api/status.client?infoType=signalStrength"),
     ("status.pepvpn", "/api/status.pepvpn?infoType=profile%20peer"),
     ("status.pepvpn.lite", "/api/status.pepvpn?infoType=profile%20peer&lite=yes"),
+    # SpeedFusion Connect: per-client and per-SSID exit node (documented, 8.3.0+)
+    ("config.speedfusionConnectProtect", "/api/config.speedfusionConnectProtect"),
+    ("config.ssid.profile", "/api/config.ssid.profile"),
+    ("status.client.full", "/api/status.client?outputWeight=full"),
     ("cgi.status.system.info",
      "/cgi-bin/MANGA/api.cgi?func=status.system.info"
      "&infoType=device%20systemTime"),
     ("cgi.status.traffic", "/cgi-bin/MANGA/api.cgi?func=status.traffic"),
     ("cgi.info.location", "/cgi-bin/MANGA/api.cgi?func=info.location"),
+    # Undocumented, as the web admin's SFC pages call it (traced in the
+    # browser): configured SFC locations and, with reference=yes, the list
+    # of available ones. Read only.
+    ("cgi.config.speedfusionConnectProtect.profile",
+     "/cgi-bin/MANGA/api.cgi?reference=yes&webui=yes"
+     "&func=config.speedfusionConnectProtect.profile&hash=true"),
 ]
 
 # Endpoints that exist only as POST, with a body that reads without changing
@@ -71,6 +81,8 @@ SECRET_KEYS = {
     "password", "username", "psk", "passphrase", "secret", "key", "token",
     "accesstoken", "clientsecret", "apn_password", "wpakey", "sharedkey",
     "remoteid", "remotecertificate", "host", "siteid",
+    # SFC relay: the sharing code lets other devices use this router's WAN.
+    "code", "sharingcode", "relaycode", "relaysharingcode", "hash",
 }
 ID_KEYS = {
     "imei", "imsi", "iccid", "esn", "mtn", "serialnumber", "serial_number",
