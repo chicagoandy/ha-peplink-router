@@ -254,6 +254,11 @@ class NodeRoutedSensor(_NodeEntity, SensorEntity):
         return attrs
 
 
+# Home Assistant lists a device's entities A-Z with no separators, so the
+# names start with what they act on: "Apps – add", "Apps – remove", "Clients
+# – add"... keeps each pair together.
+
+
 class _NodeRouteSelect(_PickMixin, _NodeEntity, SelectEntity):
     _attr_entity_category = EntityCategory.CONFIG
     _kind = ""
@@ -279,7 +284,7 @@ class AddClient(_NodeRouteSelect):
     """Route a client (any device the router knows) through this exit node."""
 
     _kind, _adding = "client", True
-    _attr_name = "Add client"
+    _attr_name = "Clients – add"
     _attr_icon = "mdi:laptop"
 
     def _candidates(self) -> dict[str, str]:
@@ -288,7 +293,7 @@ class AddClient(_NodeRouteSelect):
 
 class RemoveClient(AddClient):
     _adding = False
-    _attr_name = "Remove client"
+    _attr_name = "Clients – remove"
     _attr_icon = "mdi:laptop-off"
 
 
@@ -296,7 +301,7 @@ class AddApp(_NodeRouteSelect):
     """Route a cloud app (Zoom, Teams, Office 365...) through this exit node."""
 
     _kind, _adding = "saas", True
-    _attr_name = "Add app"
+    _attr_name = "Apps – add"
     _attr_icon = "mdi:apps"
 
     def _candidates(self) -> dict[str, str]:
@@ -305,7 +310,7 @@ class AddApp(_NodeRouteSelect):
 
 class RemoveApp(AddApp):
     _adding = False
-    _attr_name = "Remove app"
+    _attr_name = "Apps – remove"
     _attr_icon = "mdi:application-remove"
 
 
@@ -313,7 +318,7 @@ class AddWifi(_PickMixin, _NodeEntity, SelectEntity):
     """Create an SFC Wi-Fi network through this exit node: a copy of the picked
     network, named as typed in New Wi-Fi network name."""
 
-    _attr_name = "Add Wi-Fi network"
+    _attr_name = "Wi-Fi networks – add"
     _attr_icon = "mdi:wifi-plus"
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -326,7 +331,7 @@ class AddWifi(_PickMixin, _NodeEntity, SelectEntity):
     async def _act(self, key: str) -> None:
         name = self.coordinator.sfc_new_wifi_names.get(self._code, "").strip()
         if not name:
-            raise HomeAssistantError("Type the new network's name in 'New Wi-Fi network name' first")
+            raise HomeAssistantError("Type the new network's name in 'Wi-Fi networks – new name' first")
         if name in self._routing.get("accessPoint", {}) or name in self.coordinator.sfc_ssids:
             raise HomeAssistantError(f"A Wi-Fi network named {name!r} already exists")
         await self.coordinator.async_sfc_route("accessPoint", name, self._code, key)
@@ -337,7 +342,7 @@ class RemoveWifi(_NodeRouteSelect):
     """Delete an SFC Wi-Fi network of this exit node."""
 
     _kind, _adding = "accessPoint", False
-    _attr_name = "Remove Wi-Fi network"
+    _attr_name = "Wi-Fi networks – remove"
     _attr_icon = "mdi:wifi-remove"
 
     def _candidates(self) -> dict[str, str]:
@@ -347,7 +352,7 @@ class RemoveWifi(_NodeRouteSelect):
 class NewWifiName(_NodeEntity, TextEntity):
     """Name of the next SFC Wi-Fi network (then pick the network to copy)."""
 
-    _attr_name = "New Wi-Fi network name"
+    _attr_name = "Wi-Fi networks – new name"
     _attr_icon = "mdi:wifi-cog"
     _attr_entity_category = EntityCategory.CONFIG
     _attr_native_min = 0
@@ -370,7 +375,6 @@ class RemoveExitNode(_NodeEntity, ButtonEntity):
 
     _attr_name = "Remove exit node"
     _attr_icon = "mdi:map-marker-remove"
-    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: Any, code: str) -> None:
         super().__init__(coordinator, code, "remove")
@@ -454,7 +458,7 @@ class EntryDeviceAccess(_EntryAccess):
 
 
 class RemoveAllowedDevice(_PickMixin, _EntryEntity, SelectEntity):
-    _attr_name = "Remove allowed device"
+    _attr_name = "Allowed devices – remove"
     _attr_icon = "mdi:account-remove"
     _attr_entity_category = EntityCategory.CONFIG
 
@@ -475,7 +479,7 @@ class RemoveAllowedDevice(_PickMixin, _EntryEntity, SelectEntity):
 class AddAllowedDevice(_EntryEntity, TextEntity):
     """Type a Peplink serial number (optionally followed by a note) and press Enter."""
 
-    _attr_name = "Add allowed device"
+    _attr_name = "Allowed devices – add"
     _attr_icon = "mdi:account-plus"
     _attr_entity_category = EntityCategory.CONFIG
     _attr_native_min = 0
