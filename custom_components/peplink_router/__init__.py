@@ -388,6 +388,7 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.sfc_add_choice: str | None = None  # city code picked in "Exit node to add"
         self.sfc_remove_choice: str | None = None
         self._sfc_at: float | None = None
+        self._wifi_saved_at: float | None = None
 
     @property
     def sfc_control(self) -> bool:
@@ -455,7 +456,6 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, kind: str, key: str, code: str | None, reference: str | None = None
     ) -> None:
         await self._async_sfc_change(lambda: self.api.set_sfc_route(kind, key, code, reference))
-        self._wifi_saved_at: float | None = None
 
     async def async_refresh_wifi_saved(self) -> None:
         """Re-read the WAN config: saved Wi-Fi networks and cellular SIM priority."""
