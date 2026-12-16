@@ -8,8 +8,9 @@ Run this on any computer on the router's LAN. It needs only Python 3.9+
 
 You are prompted for the password (or set PEPLINK_PASSWORD). The script logs
 in, makes read-only GET requests for every endpoint the integration uses or
-will use, logs out, and writes one JSON file per request to
-tests/fixtures/<model>_<firmware>/ plus a .zip of that folder.
+will use, plus the POST-only reads in READ_POSTS (each sent with a body that,
+per Peplink's API docs, only reads), logs out, and writes one JSON file per
+request to tests/fixtures/<model>_<firmware>/ plus a .zip of that folder.
 
 Nothing is changed on the router. Identifying values are replaced before
 anything is written: IMEI/IMSI/ICCID/MEID/ESN, serial numbers, MAC addresses,
@@ -56,6 +57,13 @@ ENDPOINTS: list[tuple[str, str]] = [
      "&infoType=device%20systemTime"),
     ("cgi.status.traffic", "/cgi-bin/MANGA/api.cgi?func=status.traffic"),
     ("cgi.info.location", "/cgi-bin/MANGA/api.cgi?func=info.location"),
+]
+
+# Endpoints that exist only as POST, with a body that reads without changing
+# anything. config.gpio (fw 8.1.1+, beta): an empty list returns the current
+# GPIO config, and reference=true adds the types and modes each pin supports.
+READ_POSTS: list[tuple[str, str, dict]] = [
+    ("config.gpio", "/api/config.gpio", {"list": [], "reference": True}),
 ]
 
 # Keys whose values are always replaced (compared case-insensitively).
@@ -182,9 +190,9 @@ def main() -> int:
     redactor = Redactor()
     results: dict[str, object] = {}
     try:
-        for name, path in ENDPOINTS:
+        for name, path, body in [(n, p, None) for n, p in ENDPOINTS] + READ_POSTS:
             try:
-                results[name] = request(path)
+                results[name] = request(path, body)
                 stat = results[name].get("stat") if isinstance(results[name], dict) else "?"
                 print(f"  {name:36} {stat}")
             except Exception as err:  # keep going; record the failure
