@@ -521,9 +521,14 @@ def test_routed_and_unrouted_choices() -> None:
         "02:00:00:00:00:0C": "02:00:00:00:00:0C → Atlanta (ATL)"}
 
 
-def test_route_through_target() -> None:
-    configured = {"MIA": {"label": "Miami (MIA)"}, "ATL": {"label": "Atlanta (ATL)"}}
-    assert sfc.target(None, configured) == "ATL"  # first A-Z
-    assert sfc.target("MIA", configured) == "MIA"
-    assert sfc.target("TYO", configured) == "ATL"  # removed meanwhile
-    assert sfc.target("ATL", {}) is None
+def test_through_and_names_state() -> None:
+    routing = {"client": {"02:00:00:00:00:0A": "ATL", "02:00:00:00:00:0B": "MIA"},
+               "saas": {"ZOOM": "ATL", "SHPT": "ATL"},
+               "accessPoint": {"Van-ATL": {"code": "ATL", "reference": "Van"}}}
+    assert sfc.through("client", routing, "ATL") == ["02:00:00:00:00:0A"]
+    assert sorted(sfc.through("saas", routing, "ATL")) == ["SHPT", "ZOOM"]
+    assert sfc.through("accessPoint", routing, "MIA") == []
+    assert sfc.names_state(["Zoom", "SharePoint and OneDrive"]) == "SharePoint and OneDrive, Zoom"
+    assert sfc.names_state([]) == "None"
+    long = sfc.names_state([f"client-{i:03d}" for i in range(100)])
+    assert len(long) <= 255 and long.endswith("…")

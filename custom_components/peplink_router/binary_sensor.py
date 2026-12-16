@@ -18,7 +18,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import PeplinkDataUpdateCoordinator
 from .const import DOMAIN
-from .devices import sfc_device_info, wan_device_info
+from . import sfc_entities
+from .devices import wan_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,6 +98,7 @@ async def async_setup_entry(
 
     _add_speedfusion()
     entry.async_on_unload(coordinator.async_add_listener(_add_speedfusion))
+    sfc_entities.async_setup_platform("binary_sensor", coordinator, entry, async_add_entities)
 
 
 class PeplinkWANBinarySensor(CoordinatorEntity, BinarySensorEntity):

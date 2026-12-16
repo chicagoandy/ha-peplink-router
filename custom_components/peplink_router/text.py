@@ -8,13 +8,12 @@ from homeassistant.components.text import TextEntity, TextMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import wan_data
 from .const import DOMAIN
-from .devices import sfc_device_info, wan_device_info
-from . import sfc
+from . import sfc_entities
+from .devices import wan_device_info
 import time
 
 from .entity_base import PeplinkControlEntity, async_join_chosen_network
@@ -29,9 +28,8 @@ async def async_setup_entry(
         for conn in coordinator.data.get("wan_status", {}).get("connection", [])
         if wan_data.is_wifi(conn)
     ]
-    if coordinator.sfc_control:
-        entities += [PeplinkSfcNewWifiName(coordinator), PeplinkSfcAddAllowedDevice(coordinator)]
     async_add_entities(entities)
+    sfc_entities.async_setup_platform("text", coordinator, entry, async_add_entities)
 
 
 class PeplinkWifiPasswordText(PeplinkControlEntity, TextEntity):
@@ -69,68 +67,3 @@ class PeplinkWifiPasswordText(PeplinkControlEntity, TextEntity):
             self.async_write_ha_state()
 
 
-
-class _SfcText(PeplinkControlEntity, TextEntity):
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_native_min = 0
-
-    def __init__(self, coordinator: Any, key: str) -> None:
-        super().__init__(coordinator, None, f"sfcui_{key}")
-        self._attr_device_info = sfc_device_info(coordinator)
-
-
-class PeplinkSfcNewWifiName(_SfcText):
-    """Name for the next SFC Wi-Fi network (then pick it in Add Wi-Fi network)."""
-
-    _attr_name = "New Wi-Fi network name"
-    _attr_icon = "mdi:wifi-cog"
-    _attr_native_max = 32  # SSID limit
-
-    def __init__(self, coordinator: Any) -> None:
-        super().__init__(coordinator, "new_wifi_name")
-
-    @property
-    def available(self) -> bool:
-        return super().available and bool((self.coordinator.sfc_exit_nodes or {}).get("configured"))
-
-    @property
-    def native_value(self) -> str:
-        return self.coordinator.sfc_new_wifi_name
-
-    async def async_set_value(self, value: str) -> None:
-        self.coordinator.sfc_new_wifi_name = value.strip()
-        self.async_write_ha_state()
-
-
-class PeplinkSfcAddAllowedDevice(_SfcText):
-    """Type a Peplink serial number (optionally followed by a note) and press
-    Enter to allow that device in through the entry node."""
-
-    _attr_name = "Add allowed device"
-    _attr_icon = "mdi:account-plus"
-    _attr_native_max = 64
-    _attr_native_value = ""
-
-    def __init__(self, coordinator: Any) -> None:
-        super().__init__(coordinator, "add_allowed_device")
-
-    @property
-    def available(self) -> bool:
-        return super().available and bool((self.coordinator.sfc_relay or {}).get("node"))
-
-    async def async_set_value(self, value: str) -> None:
-        try:
-            if not value.strip():
-                return
-            try:
-                new = sfc.parse_serial_lines(value)
-            except ValueError as err:
-                raise HomeAssistantError(str(err)) from err
-            current = (self.coordinator.sfc_relay_access or {}).get("devices", [])
-            known = {d["serial"] for d in current}
-            devices = current + [d for d in new if d["serial"] not in known]
-            await self._run(lambda: self.coordinator.async_sfc_set_relay_access(devices=devices),
-                            f"allow {', '.join(d['serial'] for d in new)}")
-        finally:
-            self._attr_native_value = ""
-            self.async_write_ha_state()

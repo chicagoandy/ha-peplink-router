@@ -28,6 +28,7 @@ from . import allowance as allowance_util
 from . import speedfusion as speedfusion_util
 from . import sims as sim_util
 from . import sfc as sfc_util
+from . import sfc_entities
 from . import clients as client_util
 from . import wan_data
 from . import wifi as wifi_util
@@ -65,22 +66,23 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 @callback
 def _async_remove_old_sfc_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Remove SpeedFusion Connect entities and devices of 1.7.0b1-b3.
+    """Remove SpeedFusion Connect entities and devices of 1.7.0b1-b4.
 
     b1/b2 had per-item selects and buttons (unique IDs "<entry>_sfc_..."),
     b3 a device per exit node ("<entry>_sfc_<code>") and per-node status
-    entities ("<entry>_speedfusion_sfc_..."). The current SpeedFusion Connect
-    device uses "<entry>_sfcui_..." IDs.
+    entities ("<entry>_speedfusion_sfc_..."), b4 one SpeedFusion Connect device
+    ("<entry>_sfc", entities "<entry>_sfcui_..."). Now exit and entry nodes
+    are devices "<entry>_sfcnode_<code>" and "<entry>_sfcentry".
     """
     entity_registry = er.async_get(hass)
     for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
         uid = entity.unique_id or ""
-        if uid.startswith(f"{entry.entry_id}_sfc_") or uid.startswith(f"{entry.entry_id}_speedfusion_sfc_"):
+        if uid.startswith(tuple(f"{entry.entry_id}_{p}" for p in ("sfc_", "speedfusion_sfc_", "sfcui_"))):
             entity_registry.async_remove(entity.entity_id)
     device_registry = dr.async_get(hass)
-    prefix = f"{entry.entry_id}_sfc_"
+    old_single, old_prefix = f"{entry.entry_id}_sfc", f"{entry.entry_id}_sfc_"
     for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id):
-        if any(d == DOMAIN and i.startswith(prefix) for d, i in device.identifiers):
+        if any(d == DOMAIN and (i == old_single or i.startswith(old_prefix)) for d, i in device.identifiers):
             device_registry.async_remove_device(device.id)
 
 
@@ -168,6 +170,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         coordinator.router_device_id = router_device.id
 
         _async_remove_old_sfc_entities(hass, entry)
+        # Exit/entry node devices go when the node goes (sfc_entities).
+        sfc_entities.async_prune_devices(hass, entry, coordinator)
+        entry.async_on_unload(coordinator.async_add_listener(
+            lambda: sfc_entities.async_prune_devices(hass, entry, coordinator)))
 
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -325,8 +331,7 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.sfc_relay_access: dict[str, Any] | None = None  # sfc.parse_relay_access
         self.sfc_relay_incoming: list[dict[str, Any]] = []
         self.sfc_ssids: list[str] = []  # Wi-Fi networks an SFC network can copy
-        self.sfc_route_through: str | None = None  # exit node the Add selects use
-        self.sfc_new_wifi_name: str = ""  # name for the next Add Wi-Fi network
+        self.sfc_new_wifi_names: dict[str, str] = {}  # exit node -> name for its next SFC Wi-Fi
         self._sfc_at: float | None = None
         self._wifi_saved_at: float | None = None
 
@@ -389,18 +394,6 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_sfc_remove_exit_node(self, code: str) -> None:
         await self._async_sfc_change(lambda: self.api.remove_sfc_exit_node(code))
-
-    def sfc_target(self) -> str | None:
-        """The exit node the Add client/app/Wi-Fi selects route through: the one
-        picked in Route through, else the first configured (A-Z)."""
-        return sfc_util.target(
-            self.sfc_route_through, (self.sfc_exit_nodes or {}).get("configured", {}))
-
-    def sfc_client_labels(self) -> dict[str, str]:
-        """MAC -> label for every client the router knows (connected or not)."""
-        clients = ((self.data or {}).get("clients") or {}).get("client", [])
-        return {client_util.norm_mac(c["mac"]): client_util.label(c)
-                for c in clients if client_util.is_mac(c.get("mac"))}
 
     async def async_sfc_apply(self, plan: dict[str, Any]) -> None:
         """Apply Configure > SpeedFusion Connect (see PeplinkAPI.apply_sfc_plan)."""

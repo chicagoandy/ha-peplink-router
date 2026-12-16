@@ -492,11 +492,18 @@ def routed_list(kind: str, routing: dict[str, Any], names: dict[str, str],
     return sorted(items, key=lambda i: str(i["name"]).casefold())
 
 
-def target(choice: str | None, configured: dict[str, dict[str, Any]]) -> str | None:
-    """Exit node for Add client/app/Wi-Fi: the Route through choice if still
-    configured, else the first configured exit node A-Z (None without any)."""
-    if choice in configured:
-        return choice
-    by_label = {n["label"]: c for c, n in configured.items()}
-    ordered = sorted_labels(by_label)
-    return by_label[ordered[0]] if ordered else None
+def through(kind: str, routing: dict[str, Any], code: str) -> list[str]:
+    """Keys (MAC, service, SSID) of `kind` routed through exit node `code`."""
+    out = []
+    for key, value in (routing.get(kind) or {}).items():
+        if (value.get("code") if isinstance(value, dict) else value) == code:
+            out.append(key)
+    return out
+
+
+def names_state(names: list[str], limit: int = 255) -> str:
+    """Sensor state listing names A-Z ("None" without any), cut to fit."""
+    if not names:
+        return NONE
+    text = ", ".join(sorted(names, key=str.casefold))
+    return text if len(text) <= limit else text[: limit - 1].rstrip(", ") + "…"

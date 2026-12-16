@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from . import wan_data, wifi
 from .const import DOMAIN
+from . import sfc_entities
 from .devices import wan_device_info
 from .entity_base import PeplinkControlEntity, async_join_chosen_network
 
@@ -37,6 +38,7 @@ async def async_setup_entry(
             for action in ("starlink_reboot", "starlink_stow", "starlink_unstow"):
                 entities.append(PeplinkWANButton(coordinator, conn, action))
     async_add_entities(entities)
+    sfc_entities.async_setup_platform("button", coordinator, entry, async_add_entities)
 
 
 class PeplinkRebootButton(PeplinkControlEntity, ButtonEntity):

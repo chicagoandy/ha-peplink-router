@@ -43,13 +43,14 @@ from homeassistant.config_entries import ConfigEntry
 
 from . import PeplinkDataUpdateCoordinator
 from .const import DOMAIN
+from . import sfc_entities
 from . import allowance as allowance_util
 from . import wan_data
 from . import clients as client_util
 from . import speedfusion as speedfusion_util
 from . import sfc as sfc_util
 from . import wifi as wifi_util
-from .devices import sfc_device_info, wan_device_info
+from .devices import wan_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -479,9 +480,6 @@ async def async_setup_entry(
 
     # Connected clients: count of active clients, full list as an attribute.
     entities.append(PeplinkConnectedClientsSensor(coordinator))
-    if coordinator.sfc_control:
-        entities += [PeplinkSfcExitNodesSensor(coordinator), PeplinkSfcEntryNodeSensor(coordinator)]
-        entities += [PeplinkSfcRoutedSensor(coordinator, kind) for kind in sfc_util.KINDS]
     entities.extend(
         PeplinkSimPrioritySensor(coordinator, conn)
         for conn in coordinator.data.get("wan_status", {}).get("connection", [])
@@ -623,6 +621,7 @@ async def async_setup_entry(
 
     _add_speedfusion()
     config_entry.async_on_unload(coordinator.async_add_listener(_add_speedfusion))
+    sfc_entities.async_setup_platform("sensor", coordinator, config_entry, async_add_entities)
 
 
 class PeplinkSensor(CoordinatorEntity, SensorEntity):
@@ -1143,124 +1142,3 @@ class PeplinkSimPrioritySensor(CoordinatorEntity, SensorEntity):
         }
 
 
-
-# ---- SpeedFusion Connect device (option sfc_control) -------------------------
-
-
-class _PeplinkSfcSensor(CoordinatorEntity, SensorEntity):
-    _attr_has_entity_name = True
-
-    def __init__(self, coordinator: PeplinkDataUpdateCoordinator, key: str) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_sfcui_{key}"
-        self._attr_device_info = sfc_device_info(coordinator)
-
-    def _configured(self) -> dict[str, Any]:
-        return (self.coordinator.sfc_exit_nodes or {}).get("configured", {})
-
-
-class PeplinkSfcExitNodesSensor(_PeplinkSfcSensor):
-    """Active exit nodes A-Z ("None" without any), each with its tunnel status."""
-
-    _attr_name = "Exit nodes"
-    _attr_icon = "mdi:map-marker-path"
-
-    def __init__(self, coordinator: PeplinkDataUpdateCoordinator) -> None:
-        super().__init__(coordinator, "exit_nodes")
-
-    def _summary(self) -> tuple[str, dict[str, Any]]:
-        return sfc_util.active_summary(
-            self.coordinator.sfc_exit_nodes, None,
-            (self.coordinator.data or {}).get("speedfusion") or {},
-        )
-
-    @property
-    def available(self) -> bool:
-        return super().available and self.coordinator.sfc_exit_nodes is not None
-
-    @property
-    def native_value(self) -> str:
-        return self._summary()[0]
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        attrs = self._summary()[1]
-        attrs.pop("relay", None)
-        attrs.pop("relay_status", None)
-        return attrs
-
-
-class PeplinkSfcEntryNodeSensor(_PeplinkSfcSensor):
-    """The entry node (relay mode): its location or "None", with access settings
-    and the remote devices connected through it."""
-
-    _attr_name = "Entry node"
-    _attr_icon = "mdi:transit-connection-variant"
-    _unrecorded_attributes = frozenset({"connected_devices", "allowed_devices"})
-
-    def __init__(self, coordinator: PeplinkDataUpdateCoordinator) -> None:
-        super().__init__(coordinator, "entry_node")
-
-    @property
-    def available(self) -> bool:
-        return super().available and self.coordinator.sfc_relay is not None
-
-    @property
-    def native_value(self) -> str:
-        node = (self.coordinator.sfc_relay or {}).get("node")
-        return node["label"] if node else sfc_util.NONE
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        node = (self.coordinator.sfc_relay or {}).get("node")
-        if not node:
-            return {}
-        access = self.coordinator.sfc_relay_access or {}
-        tunnel = ((self.coordinator.data or {}).get("speedfusion") or {}).get("sfc_relay") or {}
-        return {
-            "status": tunnel.get("status"),
-            "network_access": access.get("network"),
-            "device_access": access.get("device"),
-            "allowed_devices": access.get("devices", []),
-            "connected_count": len(self.coordinator.sfc_relay_incoming),
-            "connected_devices": self.coordinator.sfc_relay_incoming,
-        }
-
-
-_ROUTED_NAMES = {"client": "Routed clients", "saas": "Routed apps", "accessPoint": "Routed Wi-Fi networks"}
-_ROUTED_ICONS = {"client": "mdi:laptop", "saas": "mdi:apps", "accessPoint": "mdi:wifi-lock"}
-
-
-class PeplinkSfcRoutedSensor(_PeplinkSfcSensor):
-    """How many clients, apps or SFC Wi-Fi networks go through an exit node;
-    the list, each with its exit node, in 'routed'."""
-
-    _attr_state_class = SensorStateClass.MEASUREMENT
-    _unrecorded_attributes = frozenset({"routed"})
-
-    def __init__(self, coordinator: PeplinkDataUpdateCoordinator, kind: str) -> None:
-        super().__init__(coordinator, f"routed_{kind.lower()}")
-        self._kind = kind
-        self._attr_name = _ROUTED_NAMES[kind]
-        self._attr_icon = _ROUTED_ICONS[kind]
-
-    def _names(self) -> dict[str, str]:
-        routing = self.coordinator.sfc_routing or {}
-        if self._kind == "client":
-            return self.coordinator.sfc_client_labels()
-        if self._kind == "saas":
-            return routing.get("services", {})
-        return {ssid: ssid for ssid in routing.get("accessPoint", {})}
-
-    @property
-    def available(self) -> bool:
-        return super().available and self.coordinator.sfc_routing is not None
-
-    @property
-    def native_value(self) -> int:
-        return len((self.coordinator.sfc_routing or {}).get(self._kind) or {})
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        return {"routed": sfc_util.routed_list(
-            self._kind, self.coordinator.sfc_routing or {}, self._names(), self._configured())}
