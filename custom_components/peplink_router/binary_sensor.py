@@ -18,7 +18,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import PeplinkDataUpdateCoordinator
 from .const import DOMAIN
-from .devices import wan_device_info
+from .devices import sfc_device_info, wan_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -159,7 +159,11 @@ class PeplinkSpeedFusionBinarySensor(CoordinatorEntity, BinarySensorEntity):
         name = (self._profile() or {}).get("name") or f"Profile {profile_id}"
         self._attr_name = f"SpeedFusion {name}"
         self._attr_unique_id = f"{entry_id}_speedfusion_{profile_id}_connected"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)})
+        # SpeedFusion Connect exit nodes and the relay sit with their controls.
+        self._attr_device_info = (
+            sfc_device_info(coordinator) if profile_id.startswith("sfc_")
+            else DeviceInfo(identifiers={(DOMAIN, entry_id)})
+        )
 
     def _profile(self) -> dict[str, Any] | None:
         return ((self.coordinator.data or {}).get("speedfusion") or {}).get(self._profile_id)

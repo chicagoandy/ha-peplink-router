@@ -403,3 +403,20 @@ def test_location_lists_are_alphabetical_with_automatic_first() -> None:
     relay = sfc.parse_relay(rcall(RELAY, 5)["response"])
     relay_order = sfc.sorted_labels(relay["available"].values())
     assert relay_order == sorted(relay_order, key=str.casefold) and "Automatic" not in relay_order
+
+
+def test_active_exit_nodes_summary() -> None:
+    nodes = sfc.parse_exit_nodes(call(12)["response"] | {"stat": "ok"})  # MIA, ATL
+    status = {"sfc_ATL": {"status": "connected", "connected": True},
+              "sfc_MIA": {"status": "tunnel", "connected": False}}
+    state, attrs = sfc.active_summary(nodes, None, status)
+    assert state == "Atlanta (ATL), Miami (MIA)"
+    assert attrs["exit_nodes"] == [
+        {"code": "ATL", "label": "Atlanta (ATL)", "status": "connected", "connected": True},
+        {"code": "MIA", "label": "Miami (MIA)", "status": "tunnel", "connected": False}]
+    assert attrs["count"] == 2 and attrs["max"] == 3 and attrs["relay"] is None
+
+    relay = sfc.parse_relay(rcall(RELAY, 15)["response"])
+    state, attrs = sfc.active_summary({"configured": {}}, relay, {"sfc_relay": {"status": "connected"}})
+    assert state == "None"
+    assert attrs["relay"] == "Dallas (DFW)" and attrs["relay_status"] == "connected"

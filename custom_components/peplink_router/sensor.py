@@ -48,6 +48,7 @@ from . import wan_data
 from . import clients as client_util
 from . import speedfusion as speedfusion_util
 from . import sims as sim_util
+from . import sfc as sfc_util
 from . import wifi as wifi_util
 from .devices import sfc_device_info, wan_device_info
 
@@ -481,6 +482,7 @@ async def async_setup_entry(
     entities.append(PeplinkConnectedClientsSensor(coordinator))
     if coordinator.sfc_control:
         entities.append(PeplinkSfcRelayDevicesSensor(coordinator))
+        entities.append(PeplinkSfcExitNodesSensor(coordinator))
     entities.extend(
         PeplinkSimPrioritySensor(coordinator, conn)
         for conn in coordinator.data.get("wan_status", {}).get("connection", [])
@@ -1058,7 +1060,11 @@ class PeplinkSpeedFusionStatusSensor(CoordinatorEntity, SensorEntity):
         name = (self._profile() or {}).get("name") or f"Profile {profile_id}"
         self._attr_name = f"SpeedFusion {name} Status"
         self._attr_unique_id = f"{entry_id}_speedfusion_{profile_id}_status"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)})
+        # SpeedFusion Connect exit nodes and the relay sit with their controls.
+        self._attr_device_info = (
+            sfc_device_info(coordinator) if profile_id.startswith("sfc_")
+            else DeviceInfo(identifiers={(DOMAIN, entry_id)})
+        )
 
     def _profile(self) -> dict[str, Any] | None:
         return ((self.coordinator.data or {}).get("speedfusion") or {}).get(self._profile_id)
@@ -1166,3 +1172,35 @@ class PeplinkSfcRelayDevicesSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"devices": self.coordinator.sfc_relay_incoming}
+
+
+class PeplinkSfcExitNodesSensor(CoordinatorEntity, SensorEntity):
+    """The active SpeedFusion Connect exit nodes, A-Z ("None" without any);
+    each with its tunnel status, and the relay location, as attributes."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Exit nodes"
+    _attr_icon = "mdi:map-marker-path"
+
+    def __init__(self, coordinator: PeplinkDataUpdateCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_sfc_exit_nodes"
+        self._attr_device_info = sfc_device_info(coordinator)
+
+    def _summary(self) -> tuple[str, dict[str, Any]]:
+        return sfc_util.active_summary(
+            self.coordinator.sfc_exit_nodes, self.coordinator.sfc_relay,
+            (self.coordinator.data or {}).get("speedfusion") or {},
+        )
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.sfc_exit_nodes is not None
+
+    @property
+    def native_value(self) -> str:
+        return self._summary()[0]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self._summary()[1]

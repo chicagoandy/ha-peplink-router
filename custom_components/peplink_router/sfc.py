@@ -344,3 +344,26 @@ def parse_incoming(answer: Any) -> list[dict[str, Any]]:
         if isinstance(order, list):
             return [resp[str(k)] for k in order if isinstance(resp.get(str(k)), dict)]
     return []
+
+
+def active_summary(exit_nodes: dict[str, Any] | None, relay: dict[str, Any] | None,
+                   status: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """State and attributes of the Exit nodes sensor: the active exit nodes A-Z
+    ("None" without any), each with its tunnel status from status.pepvpn."""
+    configured = (exit_nodes or {}).get("configured", {})
+    nodes = []
+    for code, node in configured.items():
+        tunnel = status.get(f"sfc_{code}") or {}
+        nodes.append({"code": code, "label": node["label"],
+                      "status": tunnel.get("status"), "connected": tunnel.get("connected")})
+    nodes.sort(key=lambda n: (n["label"] != "Automatic", n["label"].casefold()))
+    relay_node = (relay or {}).get("node")
+    relay_tunnel = status.get("sfc_relay") or {}
+    state = ", ".join(n["label"] for n in nodes) or NONE
+    return state, {
+        "exit_nodes": nodes,
+        "count": len(nodes),
+        "max": MAX_EXIT_NODES,
+        "relay": relay_node["label"] if relay_node else None,
+        "relay_status": relay_tunnel.get("status") if relay_node else None,
+    }
