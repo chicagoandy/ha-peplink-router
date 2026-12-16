@@ -39,26 +39,16 @@ def wan_device_info(coordinator: Any, connection: dict[str, Any]) -> DeviceInfo:
 
 
 
-def sfc_node_device_info(coordinator: Any, key: str) -> DeviceInfo:
-    """A SpeedFusion Connect exit node ("sfc_ATL") or the relay ("sfc_relay"),
-    shown under the router's Connected devices like the WANs."""
+
+def sfc_device_info(coordinator: Any) -> DeviceInfo:
+    """The SpeedFusion Connect device: exit nodes, routing and the entry node."""
     entry_id = coordinator.config_entry.entry_id
     router_name = coordinator.device_name or f"Peplink {coordinator.host}"
-    if key == "sfc_relay":
-        node = ((getattr(coordinator, "sfc_relay", None) or {}).get("node") or {})
-        name = f"{router_name} SFC Relay" + (f" {node['label']}" if node.get("label") else "")
-        model = "SpeedFusion Connect relay"
-    else:
-        code = key[4:]
-        configured = ((getattr(coordinator, "sfc_exit_nodes", None) or {}).get("configured") or {})
-        label = (configured.get(code) or {}).get("label") or code
-        name = f"{router_name} SFC {label}"
-        model = "SpeedFusion Connect exit node"
     info = DeviceInfo(
-        identifiers={(DOMAIN, f"{entry_id}_{key}")},
+        identifiers={(DOMAIN, f"{entry_id}_sfc")},
         manufacturer="Peplink",
-        model=model,
-        name=name,
+        model="SpeedFusion Connect",
+        name=f"{router_name} SpeedFusion Connect",
     )
     router_device_id = getattr(coordinator, "router_device_id", None)
     if _HAS_VIA_DEVICE_ID and router_device_id:

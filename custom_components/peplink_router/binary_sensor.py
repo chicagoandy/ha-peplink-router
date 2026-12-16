@@ -18,7 +18,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import PeplinkDataUpdateCoordinator
 from .const import DOMAIN
-from .devices import sfc_node_device_info, wan_device_info
+from .devices import sfc_device_info, wan_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,8 +86,10 @@ async def async_setup_entry(
 
     @callback
     def _add_speedfusion() -> None:
-        current = (coordinator.data or {}).get("speedfusion") or {}
-        known.intersection_update(current)  # removed nodes' devices are pruned; allow re-adding
+        # Site-to-site profiles only: SpeedFusion Connect exit nodes and the
+        # entry node are shown by the SpeedFusion Connect device's sensors.
+        current = [k for k in ((coordinator.data or {}).get("speedfusion") or {})
+                   if not k.startswith("sfc_")]
         new = [k for k in current if k not in known]
         if new:
             known.update(new)
@@ -159,13 +161,9 @@ class PeplinkSpeedFusionBinarySensor(CoordinatorEntity, BinarySensorEntity):
         entry_id = coordinator.config_entry.entry_id
         self._profile_id = profile_id
         name = (self._profile() or {}).get("name") or f"Profile {profile_id}"
-        self._attr_name = "Connected" if profile_id.startswith("sfc_") else f"SpeedFusion {name}"
+        self._attr_name = f"SpeedFusion {name}"
         self._attr_unique_id = f"{entry_id}_speedfusion_{profile_id}_connected"
-        # SpeedFusion Connect exit nodes and the relay sit with their controls.
-        self._attr_device_info = (
-            sfc_node_device_info(coordinator, profile_id) if profile_id.startswith("sfc_")
-            else DeviceInfo(identifiers={(DOMAIN, entry_id)})
-        )
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)})
 
     def _profile(self) -> dict[str, Any] | None:
         return ((self.coordinator.data or {}).get("speedfusion") or {}).get(self._profile_id)

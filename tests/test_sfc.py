@@ -488,3 +488,42 @@ async def test_apply_plan_order_and_minimal_writes() -> None:
         ("remove", "SFC-MIA"), ("add", "TYO")]
     assert {"action": "replace", "saas": []} in api_posts  # MIA's SharePoint rule dropped
     assert {"action": "replace", "saas": [{"cityCode": "TYO", "service": "ZOOM", "tunnelId": 1}]} in api_posts
+
+
+# --- SpeedFusion Connect device: select choices --------------------------------
+
+def test_pick_options_and_keys() -> None:
+    items = {"MIA": "Miami (MIA)", "ATL": "Atlanta (ATL)", "auto": "Automatic"}
+    assert sfc.pick_options(items) == ["None", "Automatic", "Atlanta (ATL)", "Miami (MIA)"]
+    assert sfc.pick_options({}) == ["None"]
+    assert sfc.key_for("Atlanta (ATL)", items) == "ATL"
+    assert sfc.key_for("None", items) is None
+    with pytest.raises(ValueError):
+        sfc.key_for("Tokyo (TYO)", items)
+
+
+def test_routed_and_unrouted_choices() -> None:
+    configured = {"ATL": {"label": "Atlanta (ATL)"}, "MIA": {"label": "Miami (MIA)"}}
+    routing = {"client": {"02:00:00:00:00:0A": "ATL"},
+               "saas": {"ZOOM": "MIA"},
+               "accessPoint": {"Van-ATL": {"code": "ATL", "reference": "Van"}}}
+    clients = {"02:00:00:00:00:0A": "laptop (192.168.50.10, 02:00:00:00:00:0A)",
+               "02:00:00:00:00:0B": "phone (192.168.50.11, 02:00:00:00:00:0B)"}
+    assert sfc.unrouted("client", routing, clients) == {"02:00:00:00:00:0B": clients["02:00:00:00:00:0B"]}
+    assert sfc.routed("client", routing, clients, configured) == {
+        "02:00:00:00:00:0A": "laptop (192.168.50.10, 02:00:00:00:00:0A) → Atlanta (ATL)"}
+    assert sfc.routed("saas", routing, {"ZOOM": "Zoom"}, configured) == {"ZOOM": "Zoom → Miami (MIA)"}
+    assert sfc.routed_list("accessPoint", routing, {"Van-ATL": "Van-ATL"}, configured) == [
+        {"name": "Van-ATL", "exit_node": "Atlanta (ATL)", "copy_of": "Van"}]
+    # A client the router no longer lists still shows, by MAC.
+    gone = {"client": {"02:00:00:00:00:0C": "ATL"}}
+    assert sfc.routed("client", gone, clients, configured) == {
+        "02:00:00:00:00:0C": "02:00:00:00:00:0C → Atlanta (ATL)"}
+
+
+def test_route_through_target() -> None:
+    configured = {"MIA": {"label": "Miami (MIA)"}, "ATL": {"label": "Atlanta (ATL)"}}
+    assert sfc.target(None, configured) == "ATL"  # first A-Z
+    assert sfc.target("MIA", configured) == "MIA"
+    assert sfc.target("TYO", configured) == "ATL"  # removed meanwhile
+    assert sfc.target("ATL", {}) is None

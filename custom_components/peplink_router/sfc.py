@@ -442,3 +442,61 @@ def parse_serial_lines(text: str | None) -> list[dict[str, str]]:
 
 def format_serial_lines(devices: list[dict[str, str]]) -> str:
     return "\n".join(f"{d['serial']} {d['note']}".strip() for d in devices)
+
+
+# ---- SpeedFusion Connect device: choices for its selects --------------------
+
+
+def pick_options(items: dict[str, str]) -> list[str]:
+    """Options of an Add/Remove select: None, then the labels A-Z."""
+    return [NONE] + sorted_labels(items.values())
+
+
+def key_for(option: str, items: dict[str, str]) -> str | None:
+    """The key (city code, MAC, service, SSID) of a picked label; None for None."""
+    if option == NONE:
+        return None
+    for key, lbl in items.items():
+        if lbl == option:
+            return key
+    raise ValueError(f"{option!r} is no longer available")
+
+
+def routed(kind: str, routing: dict[str, Any], names: dict[str, str],
+           configured: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """What is routed of one kind: key -> "name → Atlanta (ATL)"."""
+    out = {}
+    for key, value in (routing.get(kind) or {}).items():
+        code = value.get("code") if isinstance(value, dict) else value
+        node = (configured.get(code) or {}).get("label", code)
+        out[key] = f"{names.get(key, key)} → {node}"
+    return out
+
+
+def unrouted(kind: str, routing: dict[str, Any], names: dict[str, str]) -> dict[str, str]:
+    """Candidates to add: every known item of `kind` not routed yet."""
+    taken = set(routing.get(kind) or {})
+    return {key: lbl for key, lbl in names.items() if key not in taken}
+
+
+def routed_list(kind: str, routing: dict[str, Any], names: dict[str, str],
+                configured: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Attribute list for a Routed ... sensor: name and exit node, A-Z."""
+    items = []
+    for key, value in (routing.get(kind) or {}).items():
+        code = value.get("code") if isinstance(value, dict) else value
+        item = {"name": names.get(key, key), "exit_node": (configured.get(code) or {}).get("label", code)}
+        if kind == "accessPoint":
+            item["copy_of"] = value.get("reference")
+        items.append(item)
+    return sorted(items, key=lambda i: str(i["name"]).casefold())
+
+
+def target(choice: str | None, configured: dict[str, dict[str, Any]]) -> str | None:
+    """Exit node for Add client/app/Wi-Fi: the Route through choice if still
+    configured, else the first configured exit node A-Z (None without any)."""
+    if choice in configured:
+        return choice
+    by_label = {n["label"]: c for c, n in configured.items()}
+    ordered = sorted_labels(by_label)
+    return by_label[ordered[0]] if ordered else None

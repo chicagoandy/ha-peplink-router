@@ -15,10 +15,6 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.selector import (
-    SelectOptionDict,
-    SelectSelector,
-    SelectSelectorConfig,
-    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -39,7 +35,6 @@ from .const import (
 )
 from . import clients as client_util
 from . import discovery
-from . import sfc
 from .peplink_api import (
     PeplinkAPI,
     PeplinkAuthFailed,
@@ -375,201 +370,10 @@ class PeplinkLocalOptionsFlowHandler(config_entries.OptionsFlow):
         """Initialize options flow."""
         # Don't directly set self.config_entry as it's deprecated
         self.entry = config_entry
-        # SpeedFusion Connect pages: router data, chosen exit nodes, selections.
-        self._sfc: dict[str, Any] | None = None
-        self._clients: dict[str, str] = {}
-        self._chosen: list[str] = []
-        self._node_index = 0
-        self._selection: dict[str, dict] = {}
 
     async def async_step_init(self, user_input=None):
-        """Configure: the settings form, or a menu when SFC controls are on."""
-        current = {**self.entry.data, **self.entry.options}
-        if current.get(CONF_SFC_CONTROL):
-            return self.async_show_menu(step_id="init", menu_options=["settings", "sfc"])
+        """Configure opens the settings form."""
         return await self.async_step_settings(user_input)
-
-    # ---- SpeedFusion Connect ---------------------------------------------
-    #
-    # One list of exit nodes, then a page per exit node (apps, clients, Wi-Fi
-    # networks), then relay mode; saving applies it all to the router.
-
-    def _coordinator(self):
-        return self.hass.data.get(DOMAIN, {}).get(self.entry.entry_id, {}).get("coordinator")
-
-    @staticmethod
-    def _choices(labels: dict[str, str]) -> list[SelectOptionDict]:
-        order = sfc.sorted_labels(labels.values())
-        by_label = {v: k for k, v in labels.items()}
-        return [SelectOptionDict(value=by_label[lbl], label=lbl) for lbl in order]
-
-    @staticmethod
-    def _picker(options: list[SelectOptionDict], multiple: bool = True) -> SelectSelector:
-        return SelectSelector(SelectSelectorConfig(
-            options=options, multiple=multiple, mode=SelectSelectorMode.DROPDOWN))
-
-    async def _async_load_sfc(self) -> bool:
-        coordinator = self._coordinator()
-        if coordinator is None:
-            return False
-        api = coordinator.api
-        try:
-            self._sfc = {
-                "nodes": sfc.parse_exit_nodes(await api.get_sfc_exit_nodes()) or {},
-                "routing": await api.get_sfc_routing(),
-                "relay": sfc.parse_relay(await api.get_sfc_relay()) or {},
-                "access": sfc.parse_relay_access(await api.get_sfc_relay_access()) or {},
-                "ssids": await api.get_ssid_names(),
-            }
-        except Exception as err:  # router unreachable or refusing
-            _LOGGER.warning("Could not read SpeedFusion Connect settings: %s", err)
-            return False
-        clients = ((coordinator.data or {}).get("clients") or {}).get("client", [])
-        self._clients = {
-            client_util.norm_mac(c["mac"]): client_util.label(c)
-            for c in clients if client_util.is_mac(c.get("mac"))
-        }
-        return True
-
-    async def async_step_sfc(self, user_input=None):
-        """Exit nodes: tick up to three locations."""
-        if user_input is None or self._sfc is None:
-            if not await self._async_load_sfc():
-                return self.async_abort(reason="sfc_unavailable")
-        nodes = self._sfc["nodes"]
-        errors: dict[str, str] = {}
-        if user_input is not None and "exit_nodes" in user_input:
-            chosen = [c for c in user_input["exit_nodes"] if c in nodes.get("available", {})]
-            if len(chosen) > sfc.MAX_EXIT_NODES:
-                errors["exit_nodes"] = "too_many_exit_nodes"
-            else:
-                labels = nodes["available"]
-                self._chosen = sorted(chosen, key=lambda c: (labels[c] != "Automatic", labels[c].casefold()))
-                self._node_index = 0
-                self._selection = {}
-                return await self.async_step_sfc_node()
-        return self.async_show_form(
-            step_id="sfc",
-            data_schema=vol.Schema({
-                vol.Optional("exit_nodes", default=list(nodes.get("configured", {}))):
-                    self._picker(self._choices(nodes.get("available", {}))),
-            }),
-            errors=errors,
-        )
-
-    async def async_step_sfc_node(self, user_input=None):
-        """What goes out through one exit node."""
-        if self._node_index >= len(self._chosen):
-            return await self.async_step_sfc_relay()
-        code = self._chosen[self._node_index]
-        label = self._sfc["nodes"]["available"].get(code, code)
-        routing = self._sfc["routing"]
-        wifi_here = {s: v for s, v in routing.get("accessPoint", {}).items() if v.get("code") == code}
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            wifi = {s: wifi_here[s]["reference"] for s in user_input.get("wifi", []) if s in wifi_here}
-            base = user_input.get("new_wifi_base") or ""
-            name = (user_input.get("new_wifi_name") or "").strip()
-            if base or name:
-                taken = set(routing.get("accessPoint", {})) | set(self._sfc["ssids"])
-                if not (base and name):
-                    errors["new_wifi_name"] = "new_wifi_incomplete"
-                elif name in taken:
-                    errors["new_wifi_name"] = "wifi_name_taken"
-                else:
-                    wifi[name] = base
-            if not errors:
-                self._selection[code] = {
-                    "apps": user_input.get("apps", []),
-                    "clients": user_input.get("clients", []),
-                    "wifi": wifi,
-                }
-                self._node_index += 1
-                return await self.async_step_sfc_node()
-
-        services = routing.get("services", {})
-        apps = [SelectOptionDict(value=k, label=v)
-                for k, v in sorted(services.items(), key=lambda kv: kv[1].casefold())]
-        routed_clients = routing.get("client", {})
-        client_labels = dict(self._clients)
-        for mac in routed_clients:
-            client_labels.setdefault(mac, f"{mac} (not connected)")
-        clients = [SelectOptionDict(value=k, label=v)
-                   for k, v in sorted(client_labels.items(), key=lambda kv: kv[1].casefold())]
-        schema: dict[Any, Any] = {
-            vol.Optional("apps", default=[s for s, c in routing.get("saas", {}).items()
-                                          if c == code and s in services]): self._picker(apps),
-            vol.Optional("clients", default=[m for m, c in routed_clients.items() if c == code]):
-                self._picker(clients),
-        }
-        if wifi_here:
-            schema[vol.Optional("wifi", default=list(wifi_here))] = self._picker([
-                SelectOptionDict(value=s, label=f"{s} (copy of {v['reference']})")
-                for s, v in sorted(wifi_here.items())])
-        if self._sfc["ssids"]:
-            schema[vol.Optional("new_wifi_base")] = self._picker(
-                [SelectOptionDict(value=n, label=n) for n in self._sfc["ssids"]], multiple=False)
-            schema[vol.Optional("new_wifi_name")] = str
-        return self.async_show_form(
-            step_id="sfc_node",
-            data_schema=vol.Schema(schema),
-            description_placeholders={"node": label},
-            errors=errors,
-        )
-
-    async def async_step_sfc_relay(self, user_input=None):
-        """Relay mode, then save everything to the router."""
-        relay = self._sfc["relay"]
-        access = self._sfc["access"]
-        errors: dict[str, str] = {}
-        placeholders = {"error": ""}
-        if user_input is not None:
-            try:
-                devices = sfc.parse_serial_lines(user_input.get("allowed_devices"))
-            except ValueError:
-                errors["allowed_devices"] = "invalid_serial"
-            if not errors:
-                lists, conflicts = sfc.routing_from_selection(self._selection)
-                if conflicts:
-                    errors["base"] = "routing_conflict"
-                    placeholders["error"] = "; ".join(conflicts)
-            if not errors:
-                location = user_input.get("relay_location") or sfc.OFF
-                plan = {
-                    "exit_nodes": list(self._chosen),
-                    "routing": lists,
-                    "relay": None if location == sfc.OFF else location,
-                    "access": {
-                        "network": user_input.get("relay_network", access.get("network", sfc.NETWORK_ALL)),
-                        "device": user_input.get("relay_device", access.get("device", sfc.DEVICE_ALL)),
-                        "devices": devices,
-                    },
-                }
-                try:
-                    await self._coordinator().async_sfc_apply(plan)
-                except Exception as err:  # the router's answer, shown on the form
-                    errors["base"] = "sfc_failed"
-                    placeholders["error"] = str(err)
-                else:
-                    return self.async_create_entry(title="", data=dict(self.entry.options))
-
-        node = relay.get("node")
-        locations = [SelectOptionDict(value=sfc.OFF, label=sfc.OFF)] + self._choices(relay.get("available", {}))
-        return self.async_show_form(
-            step_id="sfc_relay",
-            data_schema=vol.Schema({
-                vol.Optional("relay_location", default=node["code"] if node else sfc.OFF):
-                    self._picker(locations, multiple=False),
-                vol.Optional("relay_network", default=access.get("network", sfc.NETWORK_ALL)):
-                    self._picker([SelectOptionDict(value=o, label=o) for o in sfc.NETWORK_OPTIONS], multiple=False),
-                vol.Optional("relay_device", default=access.get("device", sfc.DEVICE_ALL)):
-                    self._picker([SelectOptionDict(value=o, label=o) for o in sfc.DEVICE_OPTIONS], multiple=False),
-                vol.Optional("allowed_devices", default=sfc.format_serial_lines(access.get("devices", []))):
-                    TextSelector(TextSelectorConfig(multiline=True)),
-            }),
-            description_placeholders=placeholders,
-            errors=errors,
-        )
 
     # ---- Settings ---------------------------------------------------------
 
