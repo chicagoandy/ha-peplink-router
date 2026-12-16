@@ -302,7 +302,7 @@ class AddApp(_NodeRouteSelect):
 
     _kind, _adding = "saas", True
     _attr_name = "Apps – add"
-    _attr_icon = "mdi:apps"
+    _attr_icon = "mdi:view-grid-plus"
 
     def _candidates(self) -> dict[str, str]:
         return self._routing.get("services", {})
@@ -311,7 +311,7 @@ class AddApp(_NodeRouteSelect):
 class RemoveApp(AddApp):
     _adding = False
     _attr_name = "Apps – remove"
-    _attr_icon = "mdi:application-remove"
+    _attr_icon = "mdi:close-box-multiple"
 
 
 class AddWifi(_PickMixin, _NodeEntity, SelectEntity):
