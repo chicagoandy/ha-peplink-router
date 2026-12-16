@@ -1,0 +1,19 @@
+{
+  "body": null,
+  "func": "config.speedfusionConnectProtect.trafficPriority",
+  "method": "GET",
+  "page": "mode=config&option=sfcloud",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {
+    "func": "config.speedfusionConnectProtect.trafficPriority"
+  },
+  "response": {
+    "response": [
+      "saas",
+      "wlan",
+      "client"
+    ],
+    "stat": "ok"
+  },
+  "status": 200
+}

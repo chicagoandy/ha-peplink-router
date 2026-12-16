@@ -1,0 +1,18 @@
+{
+  "body": null,
+  "func": "config.speedfusionConnectProtect.profile",
+  "method": "GET",
+  "page": "mode=config&option=sfcloud_client",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {
+    "func": "config.speedfusionConnectProtect.profile",
+    "hash": "REDACTED",
+    "reference": "yes",
+    "webui": "yes"
+  },
+  "response": {
+    "hash": "REDACTED",
+    "stat": "notmodified"
+  },
+  "status": 200
+}

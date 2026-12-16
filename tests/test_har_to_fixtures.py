@@ -80,3 +80,20 @@ def test_command_line(tmp_path: Path) -> None:
     index = (folder / "index.md").read_text()
     assert "POST config.speedfusionConnectProtect.profile add → ok" in index
     assert "Wrote 3 calls" in result.stdout
+
+
+def test_reference_ssid_and_dhcp_reservation_names_are_scrubbed() -> None:
+    """Both leaked in the first real recording (SFC Link Wi-Fi page, config.lan.profile)."""
+    har = {"log": {"entries": [
+        entry("POST", "https://192.168.50.1/cgi-bin/MANGA/api.cgi",
+              {"func": "config.speedfusionConnectProtect", "action": "replace",
+               "accessPoint": [{"cityCode": "ATL", "referenceSsid": "MyHomeNet", "ssid": "MyHomeNet-ATL"}]},
+              {"stat": "ok"}),
+        entry("GET", "https://192.168.50.1/cgi-bin/MANGA/api.cgi?func=config.lan.profile", None,
+              {"stat": "ok", "response": [{"dhcp": {"server": {"reservation": [
+                  {"name": "proxmox", "mac": "A8:B8:E0:0A:0B:F6", "ip": "192.168.50.5"}]}}}]}),
+    ]}}
+    calls, _ = anonymise(calls_from_har(har))
+    text = json.dumps(calls)
+    for value in ("MyHomeNet", "proxmox", "A8:B8:E0:0A:0B:F6"):
+        assert value not in text

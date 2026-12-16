@@ -91,7 +91,7 @@ ID_KEYS = {
     "ssid", "essid", "dialnumber", "phonenumber", "eid", "simpin",
 }
 COORD_KEYS = {"latitude": 40.0, "longitude": -75.0, "altitude": 100.0}
-CLIENT_NAME_PARENTS = {"list", "client"}  # "name" inside client lists
+CLIENT_NAME_PARENTS = {"list", "client", "reservation"}  # "name" of clients, DHCP reservations
 
 MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$")
 
@@ -127,6 +127,9 @@ class Redactor:
             return COORD_KEYS[k]
         if k in SECRET_KEYS:
             return "REDACTED"
+        # Any *ssid field (referenceSsid, ...) is a network name like ssid.
+        if k.endswith("ssid") and k != "bssid":
+            return self._placeholder("ssid", value)
         if k in ID_KEYS or (isinstance(value, str) and MAC_RE.match(value)):
             kind = "mac" if isinstance(value, str) and MAC_RE.match(value) else k
             return self._placeholder(kind, value)
