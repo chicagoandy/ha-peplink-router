@@ -73,3 +73,15 @@ def test_summary_without_details_leaves_them_out():
     for key in ("download_kbps", "upload_kbps", "signal_dbm", "signal_level"):
         assert key not in rec
     assert "lease_expires_in" in rec
+
+
+SECOND_CAPTURE = ROOT / "tests" / "fixtures" / "MAX-BR1-MINI-5GN-T-PRM_8.5.2s150-build-5332_2026-12-16"
+
+
+def test_recorded_detail_call_gives_every_client_the_extras():
+    """The integration's exact client call (no activeOnly), recorded 2026-12-16."""
+    raw = json.loads((SECOND_CAPTURE / "status.client.detail.json").read_text())["response"]["list"]
+    assert raw and all("speed" in c and "lease" in c for c in raw)
+    wireless = [clients.summary(c) for c in raw if c.get("connectionType") == "wireless"]
+    assert wireless and all("signal_dbm" in r and "signal_level" in r for r in wireless)
+    assert all("download_kbps" in r for r in (clients.summary(c) for c in raw))

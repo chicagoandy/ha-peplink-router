@@ -1,7 +1,8 @@
-"""SpeedFusion status parsing (status.pepvpn, shaped as in Peplink's 8.6.0 API docs).
+"""SpeedFusion status parsing (status.pepvpn).
 
-No recording from a real router yet: replace SAMPLE with a capture
-(tests/capture_fixtures.py writes status.pepvpn.json) when one exists.
+SAMPLE is shaped as in Peplink's 8.6.0 API docs (site-to-site profiles with
+several peers); the recorded tests at the end use a BR1 Mini 5G with
+SpeedFusion Connect turned on.
 """
 
 from __future__ import annotations
@@ -94,3 +95,34 @@ async def test_api_asks_for_profiles_and_peers() -> None:
     assert "infoType=profile" in seen[0] and "peer" in seen[0]
     assert SPEEDFUSION_QUERY.startswith("status.pepvpn?")
     assert parse(raw)["1"]["connected"] is True
+
+
+# --- Recorded on the BR1 Mini 5G with SpeedFusion Connect on (2026-12-16) ---
+
+from test_api import FIXTURES, load  # noqa: E402
+
+CAPTURE = FIXTURES / "MAX-BR1-MINI-5GN-T-PRM_8.5.2s150-build-5332_2026-12-16"
+
+
+def test_recorded_speedfusion_connect() -> None:
+    profiles = parse(load(CAPTURE, "status.pepvpn")["response"])
+    assert list(profiles) == ["60000"]
+    sfc = profiles["60000"]
+    assert sfc["name"] == "SFC-ATL"
+    assert sfc["status"] == "connected" and sfc["connected"] is True
+    assert sfc["type"] == "SFC Client"  # not in the documented l3/l2/nats/natc list
+    assert sfc["peer_count"] == 1 and sfc["connected_peers"] == 1
+    assert sfc["peers"] == [{"name": "SFC-ATL-023", "status": "connected",
+                             "connected": True, "type": "SFC Client"}]
+
+
+def test_recorded_peer_identity_stays_out() -> None:
+    text = str(parse(load(CAPTURE, "status.pepvpn")["response"]))
+    for key in ("serialnumber", "username", "peerId", "bandwidthLimit", "60000-1"):
+        assert key not in text
+
+
+def test_recorded_lite_answer_still_has_status() -> None:
+    profiles = parse(load(CAPTURE, "status.pepvpn.lite")["response"])
+    assert profiles["60000"]["status"] == "connected"
+    assert profiles["60000"]["peers"] == []  # lite peers lack profileId
