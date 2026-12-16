@@ -222,4 +222,6 @@ class PeplinkSfcExitNodeButton(PeplinkControlEntity, ButtonEntity):
         else:
             action = lambda: self.coordinator.async_sfc_remove_exit_node(code)  # noqa: E731
         await self._run(action, f"{self._which} exit node {code}")
+        # Back to "None" in the pick select.
         setattr(self.coordinator, f"sfc_{self._which}_choice", None)
+        self.coordinator.async_update_listeners()

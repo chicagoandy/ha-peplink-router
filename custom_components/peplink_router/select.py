@@ -286,12 +286,12 @@ class PeplinkSfcPickSelect(_PeplinkSfcSelect):
 
     @property
     def options(self) -> list[str]:
-        return list(self._choices().values()) or [sfc.OFF]
+        return [sfc.NONE] + sfc.sorted_labels(self._choices().values())
 
     @property
     def current_option(self) -> str | None:
         code = getattr(self.coordinator, f"sfc_{self._which}_choice")
-        return self._choices().get(code) if code else None
+        return self._choices().get(code, sfc.NONE) if code else sfc.NONE
 
     async def async_select_option(self, option: str) -> None:
         code = next((c for c, lbl in self._choices().items() if lbl == option), None)
@@ -409,7 +409,7 @@ class PeplinkSfcRelayLocationSelect(PeplinkControlEntity, SelectEntity):
 
     @property
     def options(self) -> list[str]:
-        return [sfc.OFF] + list(self._relay().get("available", {}).values())
+        return [sfc.OFF] + sfc.sorted_labels(self._relay().get("available", {}).values())
 
     @property
     def current_option(self) -> str | None:

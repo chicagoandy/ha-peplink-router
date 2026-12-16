@@ -90,7 +90,7 @@ def test_without_code_drops_only_that_exit_node() -> None:
 
 def test_select_options() -> None:
     configured = sfc.parse_exit_nodes(call(12)["response"] | {"stat": "ok"})["configured"]
-    assert sfc.options(configured) == ["Off", "Miami (MIA)", "Atlanta (ATL)"]
+    assert sfc.options(configured) == ["Off", "Atlanta (ATL)", "Miami (MIA)"]  # A-Z
     assert sfc.code_for_option("Atlanta (ATL)", configured) == "ATL"
     assert sfc.code_for_option("Off", configured) is None
     assert sfc.option_for_code("MIA", configured) == "Miami (MIA)"
@@ -392,3 +392,14 @@ async def test_relay_access_keeps_what_is_not_changed() -> None:
     body = posts[0]
     assert "networkAccess" not in body and body["deviceAccess"] == "white"
     assert body["deviceList"][0]["note"] == "test" and body["hash"] == "h1"
+
+
+def test_location_lists_are_alphabetical_with_automatic_first() -> None:
+    nodes = sfc.parse_exit_nodes(call(12)["response"] | {"stat": "ok"})
+    ordered = sfc.sorted_labels(nodes["available"].values())
+    assert ordered[0] == "Automatic"
+    assert ordered[1:] == sorted(ordered[1:], key=str.casefold)
+    assert ordered[1:4] == ["Amsterdam (AMS)", "Ashburn (IAD)", "Atlanta (ATL)"]
+    relay = sfc.parse_relay(rcall(RELAY, 5)["response"])
+    relay_order = sfc.sorted_labels(relay["available"].values())
+    assert relay_order == sorted(relay_order, key=str.casefold) and "Automatic" not in relay_order

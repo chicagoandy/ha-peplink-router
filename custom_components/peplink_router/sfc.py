@@ -26,6 +26,7 @@ EXIT_NODE_FUNC = "config.speedfusionConnectProtect.profile"
 ROUTING_FUNC = "config.speedfusionConnectProtect"
 MAX_EXIT_NODES = 3  # "You can connect up to 3 different sfc locations."
 OFF = "Off"
+NONE = "None"  # pick selects with nothing picked (instead of "unknown")
 RELAY_CODE = "sfh"  # [Relay Sharing]: relay mode, not an exit node
 KINDS = ("client", "accessPoint", "saas")
 _KEY = {"client": "mac", "accessPoint": "ssid", "saas": "service"}
@@ -202,9 +203,14 @@ def code_for_option(option: str, configured: dict[str, dict[str, Any]]) -> str |
     raise ValueError(f"{option!r} is not one of the router's exit nodes")
 
 
+def sorted_labels(labels: Any) -> list[str]:
+    """Labels A-Z by city, with Automatic first."""
+    return sorted(labels, key=lambda lbl: (lbl != "Automatic", lbl.casefold()))
+
+
 def options(configured: dict[str, dict[str, Any]]) -> list[str]:
-    """Select options: Off, then each configured exit node by label."""
-    return [OFF] + [node["label"] for node in configured.values()]
+    """Select options: Off, then the configured exit nodes A-Z."""
+    return [OFF] + sorted_labels(node["label"] for node in configured.values())
 
 
 def option_for_code(code: str | None, configured: dict[str, dict[str, Any]]) -> str | None:
