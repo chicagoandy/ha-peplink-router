@@ -14,7 +14,7 @@ from aioresponses import aioresponses
 
 from test_api import BASE, HOST
 from peplink_api import SPEEDFUSION_QUERY, PeplinkAPI
-from speedfusion import STATUSES, parse
+from speedfusion import STATUSES, parse, profile_key
 
 SAMPLE = {
     "profile": {
@@ -106,8 +106,9 @@ CAPTURE = FIXTURES / "MAX-BR1-MINI-5GN-T-PRM_8.5.2s150-build-5332_2026-12-16"
 
 def test_recorded_speedfusion_connect() -> None:
     profiles = parse(load(CAPTURE, "status.pepvpn")["response"])
-    assert list(profiles) == ["60000"]
-    sfc = profiles["60000"]
+    assert list(profiles) == ["sfc_ATL"]  # keyed by city: SFC profile IDs move
+    sfc = profiles["sfc_ATL"]
+    assert sfc["city_code"] == "ATL"
     assert sfc["name"] == "SFC-ATL"
     assert sfc["status"] == "connected" and sfc["connected"] is True
     assert sfc["type"] == "SFC Client"  # not in the documented l3/l2/nats/natc list
@@ -124,5 +125,20 @@ def test_recorded_peer_identity_stays_out() -> None:
 
 def test_recorded_lite_answer_still_has_status() -> None:
     profiles = parse(load(CAPTURE, "status.pepvpn.lite")["response"])
-    assert profiles["60000"]["status"] == "connected"
-    assert profiles["60000"]["peers"] == []  # lite peers lack profileId
+    assert profiles["sfc_ATL"]["status"] == "connected"
+    assert profiles["sfc_ATL"]["peers"] == []  # lite peers lack profileId
+
+
+def test_sfc_keys_survive_id_changes() -> None:
+    """The router renumbered SFC-ATL from 60000 to 60001 when Miami was added."""
+    before = parse({"profile": {"order": [60000], "60000": {"name": "SFC-ATL", "status": "CONNECTED"}}})
+    after = parse({"profile": {"order": [60000, 60001],
+                               "60000": {"name": "SFC-MIA", "status": "TUNNEL"},
+                               "60001": {"name": "SFC-ATL", "status": "CONNECTED"}},
+                   "peer": [{"name": "SFC-ATL-023", "profileId": 60001, "status": "CONNECTED"}]})
+    assert list(before) == ["sfc_ATL"] and list(after) == ["sfc_MIA", "sfc_ATL"]
+    assert after["sfc_ATL"]["connected"] is True and after["sfc_MIA"]["connected"] is False
+    assert after["sfc_ATL"]["peers"][0]["name"] == "SFC-ATL-023"
+    assert after["sfc_MIA"]["peers"] == []
+    # Site-to-site profiles keep their ID as key.
+    assert profile_key("3", "HQ") == "3" and profile_key("7", "SFC-Office") == "7"

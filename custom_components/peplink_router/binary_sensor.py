@@ -11,7 +11,7 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -78,11 +78,21 @@ async def async_setup_entry(
                 )
             )
     
-    entities.extend(
-        PeplinkSpeedFusionBinarySensor(coordinator, profile_id)
-        for profile_id in (coordinator.data.get("speedfusion") or {})
-    )
     async_add_entities(entities)
+
+    # SpeedFusion profiles (exit nodes) come and go: add sensors for new ones
+    # on the next poll; removed ones turn unavailable.
+    known: set[str] = set()
+
+    @callback
+    def _add_speedfusion() -> None:
+        new = [k for k in ((coordinator.data or {}).get("speedfusion") or {}) if k not in known]
+        if new:
+            known.update(new)
+            async_add_entities(PeplinkSpeedFusionBinarySensor(coordinator, key) for key in new)
+
+    _add_speedfusion()
+    entry.async_on_unload(coordinator.async_add_listener(_add_speedfusion))
 
 
 class PeplinkWANBinarySensor(CoordinatorEntity, BinarySensorEntity):

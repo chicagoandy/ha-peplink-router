@@ -54,6 +54,10 @@ ENDPOINTS: list[tuple[str, str]] = [
     ("status.pepvpn.lite", "/api/status.pepvpn?infoType=profile%20peer&lite=yes"),
     # SpeedFusion Connect: per-client and per-SSID exit node (documented, 8.3.0+)
     ("config.speedfusionConnectProtect", "/api/config.speedfusionConnectProtect"),
+    # The integration's routing reads: one list per call, as the web admin reads them.
+    ("config.speedfusionConnectProtect.client", "/api/config.speedfusionConnectProtect?infoType=client"),
+    ("config.speedfusionConnectProtect.accessPoint", "/api/config.speedfusionConnectProtect?infoType=accessPoint"),
+    ("config.speedfusionConnectProtect.saas", "/api/config.speedfusionConnectProtect?infoType=saas"),
     ("config.ssid.profile", "/api/config.ssid.profile"),
     ("status.client.full", "/api/status.client?outputWeight=full"),
     ("cgi.status.system.info",

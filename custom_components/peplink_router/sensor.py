@@ -29,7 +29,7 @@ from homeassistant.const import (
     UnitOfLength,
     UnitOfSpeed,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import StateType
@@ -484,10 +484,6 @@ async def async_setup_entry(
         for conn in coordinator.data.get("wan_status", {}).get("connection", [])
         if wan_data.is_cellular(conn)
     )
-    entities.extend(
-        PeplinkSpeedFusionStatusSensor(coordinator, profile_id)
-        for profile_id in (coordinator.data.get("speedfusion") or {})
-    )
 
     # Wi-Fi WAN scan results and last join result.
     for conn in coordinator.data.get("wan_status", {}).get("connection", []):
@@ -606,6 +602,20 @@ async def async_setup_entry(
 
     # Add all entities
     async_add_entities(entities)
+
+    # SpeedFusion profiles (exit nodes) come and go: add sensors for new ones
+    # on the next poll; removed ones turn unavailable.
+    known: set[str] = set()
+
+    @callback
+    def _add_speedfusion() -> None:
+        new = [k for k in ((coordinator.data or {}).get("speedfusion") or {}) if k not in known]
+        if new:
+            known.update(new)
+            async_add_entities(PeplinkSpeedFusionStatusSensor(coordinator, key) for key in new)
+
+    _add_speedfusion()
+    config_entry.async_on_unload(coordinator.async_add_listener(_add_speedfusion))
 
 
 class PeplinkSensor(CoordinatorEntity, SensorEntity):
@@ -1037,7 +1047,7 @@ class PeplinkSpeedFusionStatusSensor(CoordinatorEntity, SensorEntity):
     _attr_icon = "mdi:vpn"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = list(speedfusion_util.STATUSES)
-    _unrecorded_attributes = frozenset({"peers"})
+    _unrecorded_attributes = frozenset({"peers", "apps", "wifi", "clients"})
 
     def __init__(self, coordinator: PeplinkDataUpdateCoordinator, profile_id: str) -> None:
         super().__init__(coordinator)
@@ -1063,12 +1073,26 @@ class PeplinkSpeedFusionStatusSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         profile = self._profile() or {}
-        return {
+        attrs: dict[str, Any] = {
             "type": profile.get("type"),
             "peer_count": profile.get("peer_count"),
             "connected_peers": profile.get("connected_peers"),
             "peers": profile.get("peers", []),
         }
+        code = profile.get("city_code")
+        routing = getattr(self.coordinator, "sfc_routing", None)
+        if code and routing is not None:
+            # What goes out through this exit node (SpeedFusion Connect controls on).
+            services = routing.get("services", {})
+            names = {
+                client_util.norm_mac(c["mac"]): client_util.client_name(c) or c["mac"]
+                for c in ((self.coordinator.data or {}).get("clients") or {}).get("client", [])
+                if client_util.is_mac(c.get("mac"))
+            }
+            attrs["apps"] = [services.get(s, s) for s, c in routing.get("saas", {}).items() if c == code]
+            attrs["wifi"] = [s for s, v in routing.get("accessPoint", {}).items() if v.get("code") == code]
+            attrs["clients"] = [names.get(m, m) for m, c in routing.get("client", {}).items() if c == code]
+        return attrs
 
 
 class PeplinkSimPrioritySensor(CoordinatorEntity, SensorEntity):

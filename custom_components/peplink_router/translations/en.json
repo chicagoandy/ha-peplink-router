@@ -77,11 +77,12 @@
     "step": {
       "settings": {
         "title": "Peplink settings",
-        "description": "Configure options for the Peplink integration. Pick the clients you want a device tracker for (for example phones for presence, or devices with no integration of their own). All connected clients are always listed in the Connected Clients sensor.",
+        "description": "Configure options for the Peplink integration. Pick the clients you want a device tracker for (for example phones for presence, or devices with no integration of their own). All connected clients are always listed in the Connected Clients sensor. SpeedFusion Connect controls add and remove exit nodes and route apps, Wi-Fi networks and tracked clients through them; they use the router's web admin API, which Peplink does not document, so a firmware update could break them.",
         "data": {
           "verify_ssl": "Verify SSL certificate",
           "poll_frequency": "Polling frequency (seconds)",
-          "tracked_clients": "Clients to track"
+          "tracked_clients": "Clients to track",
+          "sfc_control": "SpeedFusion Connect controls"
         }
       }
     }
@@ -130,6 +131,28 @@
         "recovery_retries": {
           "name": "Recovery retries",
           "description": "Successful checks in a row before a failed WAN is used again."
+        }
+      }
+    },
+    "link_wifi_to_sfc": {
+      "name": "Link Wi-Fi to SpeedFusion Connect",
+      "description": "Creates a Wi-Fi network whose traffic goes out through a SpeedFusion Connect exit node, like the web admin's Link Wi-Fi to SFC. It copies an existing network's settings, password included. Needs SpeedFusion Connect controls on in the options. To change its exit node or remove it, use the network's select on the SpeedFusion Connect device.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Router",
+          "description": "The Peplink router. Not needed with only one router that has SpeedFusion Connect controls on."
+        },
+        "based_on": {
+          "name": "Based on",
+          "description": "Existing Wi-Fi network (SSID) on the router to copy."
+        },
+        "ssid": {
+          "name": "New network name",
+          "description": "Name (SSID) of the new network."
+        },
+        "exit_node": {
+          "name": "Exit node",
+          "description": "City code of one of the router's exit nodes, e.g. ATL, or its label, e.g. Atlanta (ATL)."
         }
       }
     }

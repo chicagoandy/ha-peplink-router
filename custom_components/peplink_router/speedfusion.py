@@ -11,9 +11,23 @@ spelling); only CONNECTED means traffic can flow.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 STATUSES = ("start", "authen", "tunnel", "route", "conflict", "connected")
+
+
+_SFC_NAME = re.compile(r"^SFC-([A-Za-z]{3})$")
+
+
+def profile_key(profile_id: str, name: Any) -> str:
+    """Stable key: "sfc_ATL" for a SpeedFusion Connect exit node, else the profile ID.
+
+    The router reassigns SFC profile IDs when exit nodes are added or removed
+    (SFC-ATL went from 60000 to 60001), so those are keyed by city code.
+    """
+    match = _SFC_NAME.match(str(name or ""))
+    return f"sfc_{match.group(1).upper()}" if match else str(profile_id)
 
 
 def _status(value: Any) -> str | None:
@@ -22,7 +36,9 @@ def _status(value: Any) -> str | None:
 
 
 def parse(response: Any) -> dict[str, dict[str, Any]]:
-    """{profile_id: {name, status, connected, type, peer_count, peers: [...]}}.
+    """{key: {name, city_code, status, connected, type, peer_count, peers: [...]}}.
+
+    key is profile_key: "sfc_ATL" for SpeedFusion Connect, else the profile ID.
 
     Peers are grouped under their profile; a peer whose profile is not listed
     is dropped. Anything malformed is skipped rather than raised.
@@ -38,13 +54,16 @@ def parse(response: Any) -> dict[str, dict[str, Any]]:
     ]
 
     profiles: dict[str, dict[str, Any]] = {}
+    by_id: dict[str, dict[str, Any]] = {}
     for pid in ids:
         raw = profiles_raw.get(pid)
         if not isinstance(raw, dict):
             continue
         status = _status(raw.get("status"))
-        profiles[pid] = {
+        key = profile_key(pid, raw.get("name"))
+        profiles[key] = by_id[pid] = {
             "name": raw.get("name") or f"Profile {pid}",
+            "city_code": key[4:] if key.startswith("sfc_") else None,
             "status": status,
             "connected": status == "connected" if status else None,
             "type": raw.get("type"),
@@ -56,7 +75,7 @@ def parse(response: Any) -> dict[str, dict[str, Any]]:
     for peer in peers if isinstance(peers, list) else []:
         if not isinstance(peer, dict):
             continue
-        profile = profiles.get(str(peer.get("profileId")))
+        profile = by_id.get(str(peer.get("profileId")))
         if profile is None:
             continue
         status = _status(peer.get("status"))

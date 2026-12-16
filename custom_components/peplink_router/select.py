@@ -6,16 +6,17 @@ from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import EntityCategory
 import voluptuous as vol
 
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import wan_data, wifi
-from .const import DOMAIN
-from .devices import wan_device_info
+from . import clients as client_util, sfc, wan_data, wifi
+from .const import CONF_TRACKED_CLIENTS, DOMAIN
+from .devices import sfc_device_info, wan_device_info
 from .entity_base import PeplinkControlEntity
 from .peplink_api import MAX_PRIORITY, MIN_PRIORITY, ROUTING_MODES
 from homeassistant.exceptions import HomeAssistantError
@@ -41,7 +42,29 @@ async def async_setup_entry(
         for conn in connections
         if wan_data.is_wifi(conn)
     ]
+    if coordinator.sfc_control:
+        entities += [PeplinkSfcPickSelect(coordinator, "add"), PeplinkSfcPickSelect(coordinator, "remove")]
+        tracked = entry.options.get(CONF_TRACKED_CLIENTS, [])
+        entities += [PeplinkSfcClientSelect(coordinator, mac) for mac in tracked]
+        services = (coordinator.sfc_routing or {}).get("services", {})
+        entities += [PeplinkSfcAppSelect(coordinator, code, name) for code, name in services.items()]
     async_add_entities(entities)
+
+    if coordinator.sfc_control:
+        # SFC Wi-Fi networks are created and removed over time: add a select
+        # for each new one; a removed one turns unavailable.
+        known_wifi: set[str] = set()
+
+        @callback
+        def _add_sfc_wifi() -> None:
+            ssids = ((coordinator.sfc_routing or {}).get("accessPoint") or {})
+            new = [ssid for ssid in ssids if ssid not in known_wifi]
+            if new:
+                known_wifi.update(new)
+                async_add_entities(PeplinkSfcWifiSelect(coordinator, ssid) for ssid in new)
+
+        _add_sfc_wifi()
+        entry.async_on_unload(coordinator.async_add_listener(_add_sfc_wifi))
 
     # Actions targeting a Wi-Fi WAN's Network select.
     platform = entity_platform.async_get_current_platform()
@@ -213,3 +236,150 @@ class PeplinkWifiNetworkSelect(PeplinkControlEntity, SelectEntity):
             await self.coordinator.async_refresh_wifi_saved()
 
         await self._run(forget, f"forget '{ssid}' on WAN {wan_id}")
+
+
+# ---- SpeedFusion Connect (option sfc_control; see sfc.py) -------------------
+
+
+class _PeplinkSfcSelect(PeplinkControlEntity, SelectEntity):
+    """Base for SFC selects: unavailable until the router's SFC data is read."""
+
+    def __init__(self, coordinator: Any, key: str) -> None:
+        super().__init__(coordinator, None, key)
+
+    def _configured(self) -> dict[str, Any]:
+        return (self.coordinator.sfc_exit_nodes or {}).get("configured", {})
+
+    def _routing(self) -> dict[str, Any]:
+        return self.coordinator.sfc_routing or {}
+
+    @property
+    def available(self) -> bool:
+        return (super().available and self.coordinator.sfc_exit_nodes is not None
+                and self.coordinator.sfc_routing is not None)
+
+
+class PeplinkSfcPickSelect(_PeplinkSfcSelect):
+    """Exit node to add (all locations not yet set up) or to remove.
+
+    Picking only chooses; the Add exit node / Remove exit node button acts.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: Any, which: str) -> None:
+        super().__init__(coordinator, f"sfc_{which}_choice")
+        self._which = which
+        self._attr_name = "Exit node to add" if which == "add" else "Exit node to remove"
+        self._attr_icon = "mdi:map-marker-plus" if which == "add" else "mdi:map-marker-minus"
+        self._attr_device_info = sfc_device_info(coordinator)
+
+    def _choices(self) -> dict[str, str]:
+        nodes = self.coordinator.sfc_exit_nodes or {}
+        if self._which == "remove":
+            return {code: node["label"] for code, node in nodes.get("configured", {}).items()}
+        configured = nodes.get("configured", {})
+        return {code: lbl for code, lbl in nodes.get("available", {}).items() if code not in configured}
+
+    @property
+    def options(self) -> list[str]:
+        return list(self._choices().values()) or [sfc.OFF]
+
+    @property
+    def current_option(self) -> str | None:
+        code = getattr(self.coordinator, f"sfc_{self._which}_choice")
+        return self._choices().get(code) if code else None
+
+    async def async_select_option(self, option: str) -> None:
+        code = next((c for c, lbl in self._choices().items() if lbl == option), None)
+        setattr(self.coordinator, f"sfc_{self._which}_choice", code)
+        self.async_write_ha_state()
+
+
+class _PeplinkSfcRouteSelect(_PeplinkSfcSelect):
+    """Which exit node something goes out through: Off or one of the router's."""
+
+    _attr_icon = "mdi:routes"
+    _kind = ""
+
+    def _key(self) -> str:
+        raise NotImplementedError
+
+    def _current_code(self) -> str | None:
+        value = (self._routing().get(self._kind) or {}).get(self._key())
+        return value.get("code") if isinstance(value, dict) else value
+
+    @property
+    def options(self) -> list[str]:
+        return sfc.options(self._configured())
+
+    @property
+    def current_option(self) -> str | None:
+        return sfc.option_for_code(self._current_code(), self._configured())
+
+    async def async_select_option(self, option: str) -> None:
+        try:
+            code = sfc.code_for_option(option, self._configured())
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        await self._run(
+            lambda: self.coordinator.async_sfc_route(self._kind, self._key(), code),
+            f"route {self._key()} through {option}",
+        )
+
+
+class PeplinkSfcClientSelect(_PeplinkSfcRouteSelect):
+    """SFC exit node for a tracked client, on that client's device."""
+
+    _attr_name = "SFC exit node"
+    _kind = "client"
+
+    def __init__(self, coordinator: Any, mac: str) -> None:
+        self._mac = client_util.norm_mac(mac)
+        super().__init__(coordinator, f"sfc_client_{self._mac.replace(':', '').lower()}")
+        self._attr_device_info = {"connections": {(dr.CONNECTION_NETWORK_MAC, dr.format_mac(self._mac))}}
+
+    def _key(self) -> str:
+        return self._mac
+
+
+class PeplinkSfcAppSelect(_PeplinkSfcRouteSelect):
+    """SFC exit node for a cloud application (Zoom, Teams...). Off by default:
+    enable the ones you use."""
+
+    _kind = "saas"
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: Any, service: str, name: str) -> None:
+        super().__init__(coordinator, f"sfc_app_{service.lower()}")
+        self._service = service
+        self._attr_name = f"{name} exit node"
+        self._attr_device_info = sfc_device_info(coordinator)
+
+    def _key(self) -> str:
+        return self._service
+
+
+class PeplinkSfcWifiSelect(_PeplinkSfcRouteSelect):
+    """SFC exit node of an SFC Wi-Fi network; Off removes that network."""
+
+    _kind = "accessPoint"
+    _attr_icon = "mdi:wifi-lock"
+
+    def __init__(self, coordinator: Any, ssid: str) -> None:
+        super().__init__(coordinator, f"sfc_wifi_{ssid}")
+        self._ssid = ssid
+        self._attr_name = f"Wi-Fi {ssid} exit node"
+        self._attr_device_info = sfc_device_info(coordinator)
+
+    def _key(self) -> str:
+        return self._ssid
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._ssid in (self._routing().get("accessPoint") or {})
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        entry = (self._routing().get("accessPoint") or {}).get(self._ssid) or {}
+        return {"based_on": entry.get("reference")}

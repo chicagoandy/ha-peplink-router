@@ -36,3 +36,21 @@ def wan_device_info(coordinator: Any, connection: dict[str, Any]) -> DeviceInfo:
     else:
         info["via_device"] = (DOMAIN, entry_id)
     return info
+
+
+def sfc_device_info(coordinator: Any) -> DeviceInfo:
+    """The SpeedFusion Connect sub-device: exit nodes and app routing."""
+    entry_id = coordinator.config_entry.entry_id
+    router_name = coordinator.device_name or f"Peplink {coordinator.host}"
+    info = DeviceInfo(
+        identifiers={(DOMAIN, f"{entry_id}_sfc")},
+        manufacturer="Peplink",
+        model="SpeedFusion Connect",
+        name=f"{router_name} SpeedFusion Connect",
+    )
+    router_device_id = getattr(coordinator, "router_device_id", None)
+    if _HAS_VIA_DEVICE_ID and router_device_id:
+        info["via_device_id"] = router_device_id
+    else:
+        info["via_device"] = (DOMAIN, entry_id)
+    return info

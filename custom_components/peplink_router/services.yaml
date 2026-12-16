@@ -68,3 +68,26 @@ set_health_check:
           min: 1
           max: 20
           mode: box
+
+link_wifi_to_sfc:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: peplink_router
+    based_on:
+      required: true
+      example: VanWiFi
+      selector:
+        text:
+    ssid:
+      required: true
+      example: VanWiFi-ATL
+      selector:
+        text:
+    exit_node:
+      required: true
+      example: ATL
+      selector:
+        text:

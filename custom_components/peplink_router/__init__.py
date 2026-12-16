@@ -15,8 +15,9 @@ from homeassistant.const import (
     CONF_VERIFY_SSL,
     Platform,
 )
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError
+import voluptuous as vol
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -27,6 +28,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from . import allowance as allowance_util
 from . import speedfusion as speedfusion_util
 from . import sims as sim_util
+from . import sfc as sfc_util
 from . import clients as client_util
 from . import wan_data
 from . import wifi as wifi_util
@@ -36,6 +38,7 @@ from .const import (
     CONF_POLL_FREQUENCY,
     CONF_CLIENT_ID,
     CONF_CLIENT_SECRET,
+    CONF_SFC_CONTROL,
     CONF_MAC,
     API_CLIENT_NAME,
     DEFAULT_POLL_FREQUENCY,
@@ -61,8 +64,57 @@ PLATFORMS: list[Platform] = [
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
+SERVICE_LINK_WIFI = "link_wifi_to_sfc"
+LINK_WIFI_SCHEMA = vol.Schema({
+    vol.Optional("config_entry_id"): cv.string,
+    vol.Required("based_on"): cv.string,
+    vol.Required("ssid"): cv.string,
+    vol.Required("exit_node"): cv.string,
+})
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Peplink Router component."""
+
+    async def _link_wifi(call: ServiceCall) -> None:
+        """Create an SFC Wi-Fi network: a copy of `based_on` named `ssid`, whose
+        traffic goes out through `exit_node` (city code or select label)."""
+        entries = {
+            entry_id: data.get("coordinator")
+            for entry_id, data in hass.data.get(DOMAIN, {}).items()
+            if isinstance(data, dict) and data.get("coordinator") is not None
+        }
+        wanted = call.data.get("config_entry_id")
+        if wanted:
+            coordinator = entries.get(wanted)
+        else:
+            candidates = [c for c in entries.values() if c.sfc_control]
+            coordinator = candidates[0] if len(candidates) == 1 else None
+        if coordinator is None:
+            raise HomeAssistantError(
+                "Pick the Peplink router (config_entry_id); SpeedFusion Connect "
+                "controls must be on in its options"
+            )
+        if not coordinator.sfc_control:
+            raise HomeAssistantError("Turn on SpeedFusion Connect controls in the Peplink options first")
+        configured = (coordinator.sfc_exit_nodes or {}).get("configured", {})
+        exit_node = call.data["exit_node"].strip()
+        code = exit_node.upper() if exit_node.upper() in configured else None
+        if code is None:
+            try:
+                code = sfc_util.code_for_option(exit_node, configured)
+            except ValueError as err:
+                raise HomeAssistantError(str(err)) from err
+        if code is None:
+            raise HomeAssistantError("exit_node can't be Off; use the network's select to remove it")
+        try:
+            await coordinator.async_sfc_route(
+                "accessPoint", call.data["ssid"], code, call.data["based_on"]
+            )
+        except (PeplinkCommandError, ValueError) as err:
+            raise HomeAssistantError(f"Peplink: could not link Wi-Fi: {err}") from err
+
+    hass.services.async_register(DOMAIN, SERVICE_LINK_WIFI, _link_wifi, schema=LINK_WIFI_SCHEMA)
     return True
 
 
@@ -292,6 +344,58 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._wifi_watch: dict[str, float] = {}  # wan_id -> monotonic deadline
         self.wifi_saved: dict[str, list[dict[str, Any]]] = {}  # wan_id -> profiles
         self.sim_priority: dict[str, dict[str, Any]] = {}  # cellular wan_id -> sims.parse
+        # SpeedFusion Connect controls (option sfc_control): exit nodes
+        # (sfc.parse_exit_nodes) and routing (sfc.parse_routing), None until read.
+        self.sfc_exit_nodes: dict[str, Any] | None = None
+        self.sfc_routing: dict[str, Any] | None = None
+        self.sfc_add_choice: str | None = None  # city code picked in "Exit node to add"
+        self.sfc_remove_choice: str | None = None
+        self._sfc_at: float | None = None
+
+    @property
+    def sfc_control(self) -> bool:
+        return bool(self.config_entry.options.get(CONF_SFC_CONTROL, False))
+
+    async def async_refresh_sfc(self) -> None:
+        """Re-read SFC exit nodes and routing (every 10 min, and after a change)."""
+        self._sfc_at = time.monotonic()
+        try:
+            self.sfc_exit_nodes = sfc_util.parse_exit_nodes(await self.api.get_sfc_exit_nodes())
+        except Exception as err:  # keep the last known list
+            _LOGGER.debug("SFC exit nodes unavailable: %s", err)
+        try:
+            self.sfc_routing = await self.api.get_sfc_routing()
+        except Exception as err:
+            _LOGGER.debug("SFC routing unavailable: %s", err)
+
+    def _wan_ids(self) -> list[int]:
+        ids = []
+        for conn in ((self.data or {}).get("wan_status") or {}).get("connection", []):
+            try:
+                ids.append(int(conn.get("id")))
+            except (TypeError, ValueError):
+                continue
+        return ids
+
+    async def _async_sfc_change(self, action) -> None:
+        """Run an SFC change, then re-read SFC data and refresh the entities."""
+        try:
+            await action()
+        finally:
+            await self.async_refresh_sfc()
+            self.async_update_listeners()
+        await self.async_request_refresh()
+
+    async def async_sfc_add_exit_node(self, code: str) -> None:
+        await self._async_sfc_change(lambda: self.api.add_sfc_exit_node(code, self._wan_ids()))
+
+    async def async_sfc_remove_exit_node(self, code: str) -> None:
+        await self._async_sfc_change(lambda: self.api.remove_sfc_exit_node(code))
+
+    async def async_sfc_route(
+        self, kind: str, key: str, code: str | None, reference: str | None = None
+    ) -> None:
+        await self._async_sfc_change(lambda: self.api.set_sfc_route(kind, key, code, reference))
         self._wifi_saved_at: float | None = None
 
     async def async_refresh_wifi_saved(self) -> None:
@@ -518,6 +622,10 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self._async_poll_wifi_results()
             # Saved networks change rarely: at start, every 10 min, and after
             # a join/forget (the platforms call async_refresh_wifi_saved).
+            if self.sfc_control and (
+                self._sfc_at is None or time.monotonic() - self._sfc_at > 600
+            ):
+                await self.async_refresh_sfc()
             if self._wifi_saved_at is None or time.monotonic() - self._wifi_saved_at > 600:
                 await self.async_refresh_wifi_saved()
 
