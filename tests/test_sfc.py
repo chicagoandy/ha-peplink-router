@@ -236,3 +236,28 @@ async def test_refused_exit_node_read_raises() -> None:
             assert await api.connect()
             with pytest.raises(Exception):
                 await api.get_sfc_exit_nodes()
+
+
+# --- Recorded on the router through the documented /api/ path (third capture) ---
+
+CAPTURE = Path(__file__).parent / "fixtures" / "MAX-BR1-MINI-5GN-T-PRM_8.5.2s150-build-5332_2026-12-16b"
+
+
+def _cap(name: str) -> dict:
+    return json.loads((CAPTURE / f"{name}.json").read_text())
+
+
+def test_recorded_api_routing_reads() -> None:
+    for kind in sfc.KINDS:
+        answer = _cap(f"config.speedfusionConnectProtect.{kind}")
+        assert answer["stat"] == "ok" and kind in answer["response"]
+        assert sfc.parse_routing(answer["response"])[kind] == {}
+    services = sfc.parse_routing(_cap("config.speedfusionConnectProtect.saas")["response"])["services"]
+    assert services["ZOOM"] == "Zoom" and len(services) == 23
+
+
+def test_recorded_no_exit_nodes() -> None:
+    nodes = sfc.parse_exit_nodes(_cap("cgi.config.speedfusionConnectProtect.profile"))
+    assert nodes["configured"] == {} and len(nodes["available"]) == 41
+    assert nodes["hash"] == "REDACTED"
+    assert sfc.options(nodes["configured"]) == ["Off"]

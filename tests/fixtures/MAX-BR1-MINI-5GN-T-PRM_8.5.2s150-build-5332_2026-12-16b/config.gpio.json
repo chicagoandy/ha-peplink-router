@@ -1,0 +1,41 @@
+{
+  "response": {
+    "order": [],
+    "reference": {
+      "1": {
+        "mode": {
+          "digital_input": [
+            "input_sensing",
+            "ignition_sensing"
+          ]
+        },
+        "name": "IGN I/P",
+        "type": [
+          "digital_input"
+        ]
+      },
+      "2": {
+        "mode": {
+          "digital_input": [
+            "input_sensing"
+          ],
+          "digital_output": [
+            "wan_status",
+            "toggle_high",
+            "toggle_low"
+          ]
+        },
+        "name": "I/O",
+        "type": [
+          "digital_input",
+          "digital_output"
+        ]
+      },
+      "order": [
+        1,
+        2
+      ]
+    }
+  },
+  "stat": "ok"
+}

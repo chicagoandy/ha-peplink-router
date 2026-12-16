@@ -1,0 +1,60 @@
+{
+  "response": {
+    "1": {
+      "accessControl": {
+        "mode": "none"
+      },
+      "broadcast": true,
+      "dataRate": "auto",
+      "dataRateMode": "auto",
+      "enable": true,
+      "frequency": [
+        "2.4GHz",
+        "5GHz"
+      ],
+      "guestProtect": {
+        "blockPrivateIp": false
+      },
+      "igmp": false,
+      "incontrolManaged": false,
+      "layer2Isolation": false,
+      "maxClient": {
+        "2400mhz": 0,
+        "5000mhz": 0
+      },
+      "multicast": {
+        "filter": false
+      },
+      "name": "ssid-2",
+      "security": {
+        "detail": {
+          "auto": false,
+          "fastTransition": false,
+          "key": "REDACTED"
+        },
+        "policy": "WPA2/WPA3 Personal"
+      },
+      "wifi6": {
+        "enable": true,
+        "support": false
+      }
+    },
+    "order": [
+      1
+    ],
+    "reference": {
+      "lan": {
+        "0": {
+          "name": ""
+        },
+        "order": [
+          0
+        ]
+      },
+      "security": {
+        "maxPpsk": 200
+      }
+    }
+  },
+  "stat": "ok"
+}
