@@ -17,12 +17,14 @@ from typing import Any
 STATUSES = ("start", "authen", "tunnel", "route", "conflict", "connected")
 
 
-_SFC_NAME = re.compile(r"^SFC-([A-Za-z]{3})$")
+# "SFC-ATL"; with several tunnels "SFC-ATL (1)", "SFC-ATL (2 - tester)".
+_SFC_NAME = re.compile(r"^SFC-([A-Za-z]{3})(?: \((\d+)(?: - .*)?\))?$")
 _SFC_RELAY = re.compile(r"^SFC-RELAY-SERVER-[A-Za-z]{3}$")
 
 
 def profile_key(profile_id: str, name: Any) -> str:
-    """Stable key: "sfc_ATL" for a SpeedFusion Connect exit node, else the profile ID.
+    """Stable key: "sfc_ATL" for a SpeedFusion Connect exit node (its tunnel 1),
+    "sfc_ATL_2" for its tunnel 2..., else the profile ID.
 
     The router reassigns SFC profile IDs when exit nodes are added or removed
     (SFC-ATL went from 60000 to 60001), so those are keyed by city code.
@@ -31,7 +33,16 @@ def profile_key(profile_id: str, name: Any) -> str:
     if _SFC_RELAY.match(text):
         return "sfc_relay"  # one relay at most; its city can change
     match = _SFC_NAME.match(text)
-    return f"sfc_{match.group(1).upper()}" if match else str(profile_id)
+    if not match:
+        return str(profile_id)
+    tunnel = int(match.group(2) or 1)
+    return f"sfc_{match.group(1).upper()}" + (f"_{tunnel}" if tunnel > 1 else "")
+
+
+def _sfc_parts(name: Any) -> tuple[str | None, int | None]:
+    """(city code, tunnel number) of an exit node profile name, else (None, None)."""
+    match = _SFC_NAME.match(str(name or ""))
+    return (match.group(1).upper(), int(match.group(2) or 1)) if match else (None, None)
 
 
 def _status(value: Any) -> str | None:
@@ -67,7 +78,8 @@ def parse(response: Any) -> dict[str, dict[str, Any]]:
         key = profile_key(pid, raw.get("name"))
         profiles[key] = by_id[pid] = {
             "name": raw.get("name") or f"Profile {pid}",
-            "city_code": key[4:] if key.startswith("sfc_") and key != "sfc_relay" else None,
+            "city_code": _sfc_parts(raw.get("name"))[0],
+            "tunnel": _sfc_parts(raw.get("name"))[1],
             "status": status,
             "connected": status == "connected" if status else None,
             "type": raw.get("type"),

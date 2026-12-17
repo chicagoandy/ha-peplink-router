@@ -214,6 +214,44 @@ class NodeTunnelStatus(_NodeEntity, SensorEntity):
         return tunnel.get("status") if tunnel else None
 
 
+class NodeTunnels(_NodeEntity, SensorEntity):
+    """How many tunnels the exit node has; each tunnel's name, status and WAN
+    priorities (None = OFF) are in 'tunnels'. Edited in the web admin."""
+
+    _attr_name = "Tunnels"
+    _attr_icon = "mdi:tunnel"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _unrecorded_attributes = frozenset({"tunnels"})
+
+    def __init__(self, coordinator: Any, code: str) -> None:
+        super().__init__(coordinator, code, "tunnels")
+
+    def _tunnels(self) -> list[dict[str, Any]]:
+        return (self._configured.get(self._code) or {}).get("tunnels", [])
+
+    @property
+    def native_value(self) -> int:
+        return len(self._tunnels())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data or {}
+        wan_names = {str(c.get("id")): c.get("name") or f"WAN {c.get('id')}"
+                     for c in (data.get("wan_status") or {}).get("connection", [])}
+        status = data.get("speedfusion") or {}
+        tunnels = []
+        for t in self._tunnels():
+            key = f"sfc_{self._code}" + (f"_{t['id']}" if t["id"] > 1 else "")
+            tunnels.append({
+                "tunnel": t["id"],
+                "name": t["name"] or ("default" if t["id"] == 1 else ""),
+                "status": (status.get(key) or {}).get("status"),
+                "wan_priority": {wan_names.get(w, f"WAN {w}"): (p if p is not None else "Off")
+                                 for w, p in t["wan"].items()},
+            })
+        return {"tunnels": tunnels}
+
+
 _LIST_NAMES = {"client": "Clients", "saas": "Apps", "accessPoint": "Wi-Fi networks"}
 _LIST_ICONS = {"client": "mdi:laptop", "saas": "mdi:apps", "accessPoint": "mdi:wifi-lock"}
 
@@ -514,7 +552,7 @@ ROUTER: dict[str, list[Callable[[Any], Any]]] = {
 }
 NODE: dict[str, list[Callable[[Any, str], Any]]] = {
     "binary_sensor": [NodeConnected],
-    "sensor": [NodeTunnelStatus] + [
+    "sensor": [NodeTunnelStatus, NodeTunnels] + [
         (lambda c, code, kind=kind: NodeRoutedSensor(c, code, kind)) for kind in sfc.KINDS],
     "select": [AddClient, RemoveClient, AddApp, RemoveApp, AddWifi, RemoveWifi],
     "text": [NewWifiName],

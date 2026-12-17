@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from datetime import timedelta
 from typing import Any
@@ -75,9 +76,14 @@ def _async_remove_old_sfc_entities(hass: HomeAssistant, entry: ConfigEntry) -> N
     are devices "<entry>_sfcnode_<code>" and "<entry>_sfcentry".
     """
     entity_registry = er.async_get(hass)
+    # b5-b7 treated the tunnels of an exit node with several ("SFC-ATL (1)",
+    # "SFC-ATL (2 - tester)") as site-to-site profiles: "<entry>_speedfusion_<id>_..."
+    # with an SFC profile ID (60000 and up).
+    stray = re.compile(rf"^{re.escape(entry.entry_id)}_speedfusion_6\d{{4}}_(status|connected)$")
     for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
         uid = entity.unique_id or ""
-        if uid.startswith(tuple(f"{entry.entry_id}_{p}" for p in ("sfc_", "speedfusion_sfc_", "sfcui_"))):
+        if uid.startswith(tuple(f"{entry.entry_id}_{p}" for p in ("sfc_", "speedfusion_sfc_", "sfcui_"))) \
+                or stray.match(uid):
             entity_registry.async_remove(entity.entity_id)
     device_registry = dr.async_get(hass)
     old_single, old_prefix = f"{entry.entry_id}_sfc", f"{entry.entry_id}_sfc_"

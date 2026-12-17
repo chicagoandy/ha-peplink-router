@@ -150,3 +150,19 @@ def test_relay_profile_has_a_stable_key() -> None:
     assert list(profiles) == ["sfc_relay"]
     assert profiles["sfc_relay"]["city_code"] is None
     assert profile_key("1", "SFC-RELAY-SERVER-TYO") == "sfc_relay"
+
+
+
+def test_tunnel_names_key_to_the_exit_node() -> None:
+    assert profile_key("60000", "SFC-ATL (1)") == "sfc_ATL"
+    assert profile_key("60002", "SFC-ATL (2 - tester)") == "sfc_ATL_2"
+    assert profile_key("60001", "SFC-NYC") == "sfc_NYC"
+    assert profile_key("3", "Office (2)") == "3"
+
+
+def test_recorded_two_tunnels() -> None:
+    capture = FIXTURES / "MAX-BR1-MINI-5GN-T-PRM_8.5.2s150-build-5332_2026-12-17"
+    result = parse(load(capture, "status.pepvpn")["response"])
+    assert sorted(result) == ["sfc_ATL", "sfc_ATL_2", "sfc_NYC"]  # nothing for the router page
+    assert result["sfc_ATL"]["name"] == "SFC-ATL (1)" and result["sfc_ATL"]["connected"] is True
+    assert (result["sfc_ATL_2"]["city_code"], result["sfc_ATL_2"]["tunnel"]) == ("ATL", 2)

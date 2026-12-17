@@ -46,7 +46,9 @@ def label(location: dict[str, Any]) -> str:
 
 
 def parse_exit_nodes(answer: Any) -> dict[str, Any] | None:
-    """{"hash", "configured": {code: {id, name, enable, label}}, "available": {code: label}}.
+    """{"hash", "configured": {code: {id, name, enable, label, tunnels}}, "available": {code: label}}.
+
+    tunnels: [{id (1, 2...), profile_id, name, wan: {wan_id: priority or None}}].
 
     `answer` is the router's whole reply (the hash sits beside "response").
     None if it isn't an ok answer.
@@ -65,7 +67,12 @@ def parse_exit_nodes(answer: Any) -> dict[str, Any] | None:
         if isinstance(code, str) and _CODE.match(code):
             available[code] = label(loc)
 
+    # An exit node with several tunnels is several profiles with the same
+    # cityCode and name: tunnel 1 holds tunnel.chain (all its tunnels' IDs),
+    # the others have tunnel {id: n, name}. A node with one tunnel has no
+    # "tunnel" key. The node is tunnel 1 (removing it removes them all).
     configured: dict[str, dict[str, Any]] = {}
+    tunnels: dict[str, list[dict[str, Any]]] = {}
     order = resp.get("order")
     for pid in order if isinstance(order, list) else []:
         profile = resp.get(str(pid))
@@ -74,13 +81,36 @@ def parse_exit_nodes(answer: Any) -> dict[str, Any] | None:
         code = profile.get("cityCode")
         if not isinstance(code, str) or code == RELAY_CODE:
             continue
-        configured[code] = {
-            "id": int(pid),
-            "name": profile.get("name") or f"SFC-{code}",
-            "enable": profile.get("enable", True),
-            "label": available.get(code, code),
-        }
+        tunnel = profile.get("tunnel") if isinstance(profile.get("tunnel"), dict) else {}
+        number = tunnel.get("id") if isinstance(tunnel.get("id"), int) else 1
+        tunnels.setdefault(code, []).append({
+            "id": number, "profile_id": int(pid),
+            "name": tunnel.get("name") or "", "wan": wan_priorities(profile.get("wan")),
+        })
+        if number == 1 or code not in configured:
+            configured[code] = {
+                "id": int(pid),
+                "name": profile.get("name") or f"SFC-{code}",
+                "enable": profile.get("enable", True),
+                "label": available.get(code, code),
+            }
+    for code, node in configured.items():
+        node["tunnels"] = sorted(tunnels[code], key=lambda t: t["id"])
     return {"hash": answer.get("hash"), "configured": configured, "available": available}
+
+
+def wan_priorities(wan: Any) -> dict[str, int | None]:
+    """{wan_id: priority, None = OFF} of one exit node tunnel (OFF reads back as null)."""
+    if not isinstance(wan, dict):
+        return {}
+    order = wan.get("order") if isinstance(wan.get("order"), list) else [k for k in wan if k != "order"]
+    out: dict[str, int | None] = {}
+    for wan_id in order:
+        entry = wan.get(str(wan_id))
+        if isinstance(entry, dict):
+            p = entry.get("priority")
+            out[str(wan_id)] = p if isinstance(p, int) and not isinstance(p, bool) and p > 0 else None
+    return out
 
 
 def add_body(code: str, wan_ids: list[int], hash_: str | None) -> dict[str, Any]:
@@ -126,17 +156,29 @@ def parse_routing(response: Any) -> dict[str, Any] | None:
     part of config.speedfusionConnectProtect (any infoType)."""
     if not isinstance(response, dict):
         return None
-    result: dict[str, Any] = {"client": {}, "accessPoint": {}, "saas": {}, "services": {}}
+    result: dict[str, Any] = {"client": {}, "accessPoint": {}, "saas": {}, "services": {},
+                              "tunnels": {kind: {} for kind in KINDS}}
+
+    def _tunnel(kind: str, key: str, entry: dict[str, Any]) -> None:
+        # Which tunnel of the exit node the rule uses; kept when the list is rewritten.
+        tid = entry.get("tunnelId")
+        if isinstance(tid, int) and not isinstance(tid, bool) and tid != 1:
+            result["tunnels"][kind][key] = tid
+
     for entry in response.get("client") or []:
         if isinstance(entry, dict) and entry.get("mac"):
-            result["client"][_norm_mac(entry["mac"])] = entry.get("cityCode") or entry.get("cloudLocation")
+            mac = _norm_mac(entry["mac"])
+            result["client"][mac] = entry.get("cityCode") or entry.get("cloudLocation")
+            _tunnel("client", mac, entry)
     for entry in response.get("accessPoint") or []:
         if isinstance(entry, dict) and entry.get("ssid"):
             result["accessPoint"][entry["ssid"]] = {
                 "code": entry.get("cityCode"), "reference": entry.get("referenceSsid")}
+            _tunnel("accessPoint", entry["ssid"], entry)
     for entry in response.get("saas") or []:
         if isinstance(entry, dict) and entry.get("service"):
             result["saas"][entry["service"]] = entry.get("cityCode")
+            _tunnel("saas", entry["service"], entry)
     saas_ref = ((response.get("reference") or {}).get("saas") or {}) if isinstance(
         response.get("reference"), dict) else {}
     order = saas_ref.get("order") if isinstance(saas_ref.get("order"), list) else [
@@ -151,9 +193,11 @@ def parse_routing(response: Any) -> dict[str, Any] | None:
 def routing_list(kind: str, routing: dict[str, Any], key: str, code: str | None,
                  reference: str | None = None) -> list[dict[str, Any]]:
     """The whole `kind` list to send with action "replace", with `key` routed to
-    `code` (added or changed) or removed (code None). Others stay as they are."""
+    `code` (added or changed) or removed (code None). Others stay as they are,
+    on the tunnel they use; a rule that is added or moved uses tunnel 1."""
     if kind not in KINDS:
         raise ValueError(f"Unknown routing kind {kind!r}")
+    tunnels = dict(((routing.get("tunnels") or {}).get(kind)) or {})
     if kind == "client":
         key = _norm_mac(key)
         current = dict(routing.get("client") or {})
@@ -161,14 +205,17 @@ def routing_list(kind: str, routing: dict[str, Any], key: str, code: str | None,
             current[key] = code
         else:
             current.pop(key, None)
-        return [{"cityCode": c, "mac": m, "tunnelId": 1} for m, c in current.items()]
+        tunnels.pop(key, None)
+        return [{"cityCode": c, "mac": m, "tunnelId": tunnels.get(m, 1)} for m, c in current.items()]
     if kind == "saas":
         current = dict(routing.get("saas") or {})
         if code:
             current[key] = code
         else:
             current.pop(key, None)
-        return [{"cityCode": c, "service": s, "tunnelId": 1} for s, c in current.items()]
+        tunnels.pop(key, None)
+        return [{"cityCode": c, "service": s, "tunnelId": tunnels.get(s, 1)} for s, c in current.items()]
+    tunnels.pop(key, None)
     current = {s: dict(v) for s, v in (routing.get("accessPoint") or {}).items()}
     if code:
         entry = current.setdefault(key, {"reference": reference})
@@ -179,8 +226,8 @@ def routing_list(kind: str, routing: dict[str, Any], key: str, code: str | None,
             raise ValueError(f"Wi-Fi network {key!r} needs the network it is based on")
     else:
         current.pop(key, None)
-    return [{"cityCode": v["code"], "referenceSsid": v["reference"], "ssid": s, "tunnelId": 1}
-            for s, v in current.items()]
+    return [{"cityCode": v["code"], "referenceSsid": v["reference"], "ssid": s,
+             "tunnelId": tunnels.get(s, 1)} for s, v in current.items()]
 
 
 def without_code(kind: str, routing: dict[str, Any], code: str) -> list[dict[str, Any]] | None:

@@ -11,7 +11,7 @@ import aiohttp
 import pytest
 from aioresponses import CallbackResult, aioresponses
 
-from test_api import BASE, HOST
+from test_api import BASE, FIXTURES, HOST
 from peplink_api import PeplinkAPI, PeplinkCommandError
 import sfc
 
@@ -27,8 +27,10 @@ def call(n: int) -> dict:
 def test_exit_nodes_from_the_web_admin_read() -> None:
     nodes = sfc.parse_exit_nodes(call(12)["response"] | {"stat": "ok"})
     assert list(nodes["configured"]) == ["MIA", "ATL"]
-    assert nodes["configured"]["ATL"] == {"id": 60001, "name": "SFC-ATL", "enable": True,
-                                          "label": "Atlanta (ATL)"}
+    assert nodes["configured"]["ATL"] == {
+        "id": 60001, "name": "SFC-ATL", "enable": True, "label": "Atlanta (ATL)",
+        "tunnels": [{"id": 1, "profile_id": 60001, "name": "",
+                     "wan": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 1}}]}
     available = nodes["available"]
     assert len(available) == 41  # 42 choices minus [Relay Sharing]
     assert available["auto"] == "Automatic" and available["HKG"] == "Hong Kong (HKG)"
@@ -534,3 +536,58 @@ def test_through_and_names_state() -> None:
     assert sfc.names_state([]) == "None"
     long = sfc.names_state([f"client-{i:03d}" for i in range(100)])
     assert len(long) <= 255 and long.endswith("…")
+
+
+
+# --- exit nodes with several tunnels (2026-12-17) ------------------------------
+
+TUNNELS = FIXTURES / "MAX-BR1-MINI-5GN-T-PRM_8.5.2s150-build-5332_2026-12-17"
+TUNNEL_EDIT = FIXTURES / "webui" / "sfc-tunnel-edit"
+TUNNEL_ADD_REMOVE = FIXTURES / "webui" / "sfc-tunnel-add-remove"
+
+
+def _webui(folder, number: int) -> dict:
+    return json.loads(next(folder.glob(f"{number:02d}_*.json")).read_text(encoding="utf-8"))
+
+
+def test_exit_node_is_tunnel_one() -> None:
+    answer = json.loads((TUNNELS / "cgi.config.speedfusionConnectProtect.profile.json").read_text())
+    nodes = sfc.parse_exit_nodes(answer)["configured"]
+    assert list(nodes) == ["ATL", "NYC"]
+    atl = nodes["ATL"]
+    # tunnel 1 (60000), not the last ATL entry (tunnel 2, 60002): removing it removes both
+    assert atl["id"] == 60000 and atl["enable"] is True
+    assert [(t["id"], t["profile_id"], t["name"]) for t in atl["tunnels"]] == [
+        (1, 60000, ""), (2, 60002, "tester")]
+    assert atl["tunnels"][1]["wan"] == {"1": 3, "2": 2, "3": 1, "4": 1, "5": 1}
+    assert len(nodes["NYC"]["tunnels"]) == 1
+
+
+def test_tunnel_wan_off_reads_as_none() -> None:
+    saved = _webui(TUNNEL_EDIT, 5)
+    sent = {t["id"]: t["wan"]["5"]["priority"] for t in saved["body"]["list"]}
+    assert sent == {60000: "1", 60002: "0"}  # OFF is sent as "0"
+    nodes = sfc.parse_exit_nodes(saved["response"] | {"stat": "ok"})["configured"]
+    assert nodes["ATL"]["tunnels"][1]["wan"]["5"] is None  # and read back as null
+
+
+def test_removing_tunnel_one_removes_the_node() -> None:
+    remove = _webui(TUNNEL_ADD_REMOVE, 18)["body"]
+    assert remove["action"] == "remove" and remove["id"] == 60003
+    before = sfc.parse_exit_nodes(_webui(TUNNEL_ADD_REMOVE, 17)["response"] | {"stat": "ok"})
+    mia = before["configured"]["MIA"]
+    assert [t["profile_id"] for t in mia["tunnels"]] == [60003, 60004]
+    assert sfc.remove_body(mia, "h") | {"hash": "REDACTED"} == remove
+    after = sfc.parse_exit_nodes(_webui(TUNNEL_ADD_REMOVE, 19)["response"] | {"stat": "ok"})
+    assert "MIA" not in after["configured"]
+
+
+def test_rules_keep_their_tunnel() -> None:
+    routing = sfc.parse_routing({"client": [
+        {"cityCode": "ATL", "mac": "aa:aa:aa:aa:aa:01", "tunnelId": 2},
+        {"cityCode": "ATL", "mac": "AA:AA:AA:AA:AA:02", "tunnelId": 1}]})
+    out = sfc.routing_list("client", routing, "AA:AA:AA:AA:AA:03", "NYC")
+    assert {e["mac"]: e["tunnelId"] for e in out} == {
+        "AA:AA:AA:AA:AA:01": 2, "AA:AA:AA:AA:AA:02": 1, "AA:AA:AA:AA:AA:03": 1}
+    moved = sfc.routing_list("client", routing, "AA:AA:AA:AA:AA:01", "NYC")
+    assert {e["mac"]: e["tunnelId"] for e in moved}["AA:AA:AA:AA:AA:01"] == 1
