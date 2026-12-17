@@ -26,7 +26,8 @@ EXIT_NODE_FUNC = "config.speedfusionConnectProtect.profile"
 ROUTING_FUNC = "config.speedfusionConnectProtect"
 MAX_EXIT_NODES = 3  # "You can connect up to 3 different sfc locations."
 OFF = "Off"
-NONE = "None"  # pick selects with nothing picked (instead of "unknown")
+NONE = "None"
+BLANK = ""  # unselected option of the act-on-pick selects (shown empty)  # pick selects with nothing picked (instead of "unknown")
 RELAY_CODE = "sfh"  # [Relay Sharing]: relay mode, not an exit node
 KINDS = ("client", "accessPoint", "saas")
 _KEY = {"client": "mac", "accessPoint": "ssid", "saas": "service"}
@@ -447,14 +448,15 @@ def format_serial_lines(devices: list[dict[str, str]]) -> str:
 # ---- SpeedFusion Connect device: choices for its selects --------------------
 
 
-def pick_options(items: dict[str, str]) -> list[str]:
-    """Options of an Add/Remove select: None, then the labels A-Z."""
-    return [NONE] + sorted_labels(items.values())
+def pick_options(items: dict[str, str], unselected: str = NONE) -> list[str]:
+    """Options of an Add/Remove select: the unselected option, then the labels A-Z."""
+    return [unselected] + sorted_labels(items.values())
 
 
-def key_for(option: str, items: dict[str, str]) -> str | None:
-    """The key (city code, MAC, service, SSID) of a picked label; None for None."""
-    if option == NONE:
+def key_for(option: str, items: dict[str, str], unselected: str = NONE) -> str | None:
+    """The key (city code, MAC, service, SSID) of a picked label; None for the
+    unselected option."""
+    if option == unselected:
         return None
     for key, lbl in items.items():
         if lbl == option:

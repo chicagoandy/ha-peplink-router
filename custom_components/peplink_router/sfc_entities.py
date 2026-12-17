@@ -84,7 +84,7 @@ class _EntryEntity(_SfcEntity):
 
 
 class _PickMixin:
-    """A select that acts on the picked item right away, then shows None."""
+    """A select that acts on the picked item right away, then shows blank."""
 
     def _items(self) -> dict[str, str]:
         raise NotImplementedError
@@ -94,15 +94,15 @@ class _PickMixin:
 
     @property
     def options(self) -> list[str]:
-        return sfc.pick_options(self._items())
+        return sfc.pick_options(self._items(), sfc.BLANK)
 
     @property
     def current_option(self) -> str:
-        return sfc.NONE
+        return sfc.BLANK
 
     async def async_select_option(self, option: str) -> None:
         try:
-            key = sfc.key_for(option, self._items())
+            key = sfc.key_for(option, self._items(), sfc.BLANK)
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
         if key is not None:

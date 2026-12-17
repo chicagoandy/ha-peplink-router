@@ -498,6 +498,8 @@ def test_pick_options_and_keys() -> None:
     assert sfc.pick_options({}) == ["None"]
     assert sfc.key_for("Atlanta (ATL)", items) == "ATL"
     assert sfc.key_for("None", items) is None
+    assert sfc.pick_options(items, sfc.BLANK)[0] == ""
+    assert sfc.key_for("", items, sfc.BLANK) is None
     with pytest.raises(ValueError):
         sfc.key_for("Tokyo (TYO)", items)
 
