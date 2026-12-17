@@ -13,8 +13,9 @@ import voluptuous as vol
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import wan_data, wifi
+from . import sims, wan_data, wifi
 from .const import DOMAIN
+from . import sfc_entities
 from .devices import wan_device_info
 from .entity_base import PeplinkControlEntity
 from .peplink_api import MAX_PRIORITY, MIN_PRIORITY, ROUTING_MODES
@@ -41,7 +42,14 @@ async def async_setup_entry(
         for conn in connections
         if wan_data.is_wifi(conn)
     ]
+    entities += [
+        PeplinkSimPrioritySelect(coordinator, conn, source)
+        for conn in connections
+        if wan_data.is_cellular(conn)
+        for source in sims.sources(coordinator.wan_config.get(str(conn.get("id"))))
+    ]
     async_add_entities(entities)
+    sfc_entities.async_setup_platform("select", coordinator, entry, async_add_entities)
 
     # Actions targeting a Wi-Fi WAN's Network select.
     platform = entity_platform.async_get_current_platform()
@@ -60,7 +68,7 @@ async def async_setup_entry(
 class PeplinkRoutingModeSelect(PeplinkControlEntity, SelectEntity):
     """NAT or IP Forwarding for one WAN (config.wan.connection + apply)."""
 
-    _attr_name = "Routing Mode"
+    _attr_name = "WAN Routing Mode"
     _attr_icon = "mdi:swap-horizontal"
     _attr_entity_category = EntityCategory.CONFIG
     _attr_options = list(ROUTING_MODES)
@@ -91,7 +99,7 @@ class PeplinkPrioritySelect(PeplinkControlEntity, SelectEntity):
     WANs in a lower group are only used when every WAN in the groups above is down.
     """
 
-    _attr_name = "Priority"
+    _attr_name = "WAN Priority"
     _attr_icon = "mdi:sort-numeric-ascending"
     _attr_entity_category = EntityCategory.CONFIG
     _attr_options = PRIORITY_OPTIONS
@@ -213,3 +221,49 @@ class PeplinkWifiNetworkSelect(PeplinkControlEntity, SelectEntity):
             await self.coordinator.async_refresh_wifi_saved()
 
         await self._run(forget, f"forget '{ssid}' on WAN {wan_id}")
+
+
+
+class PeplinkSimPrioritySelect(PeplinkControlEntity, SelectEntity):
+    """One SIM's priority on a cellular WAN: Off or 1-3, like the web admin's
+    Custom Selection (SIMs with the same number are used together, 1 first)."""
+
+    _attr_icon = "mdi:sim"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: Any, conn: dict[str, Any], source: str) -> None:
+        super().__init__(coordinator, str(conn.get("id")), f"sim_priority_{source}")
+        self._source = source
+        # "SIM Priority – SIM A": HA lists entities A-Z, so the SIM selects stay together.
+        self._attr_name = f"SIM Priority – {sims.label(source)}"
+        self._attr_device_info = wan_device_info(coordinator, conn)
+
+    def _current(self) -> str | None:
+        return sims.priority_option(self.coordinator.wan_config.get(self._wan_id), self._source)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._current() is not None
+
+    @property
+    def options(self) -> list[str]:
+        return sims.options(self._current())
+
+    @property
+    def current_option(self) -> str | None:
+        return self._current()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        conn = self._connection() or {}
+        sim = ((wan_data.cellular(conn).get("sim") or {}).get(self._source)) or {}
+        if "simCardDetected" in sim:
+            return {"card_detected": bool(sim["simCardDetected"])}
+        return {}
+
+    async def async_select_option(self, option: str) -> None:
+        await self._run(
+            lambda: self.coordinator.async_set_sim_priority(self._wan_id, self._source, option),
+            f"set {sims.label(self._source)} priority to {option}",
+        )
+        self.async_write_ha_state()

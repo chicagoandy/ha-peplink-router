@@ -1,0 +1,14 @@
+{
+  "body": {
+    "func": "cmd.config.apply"
+  },
+  "func": "cmd.config.apply",
+  "method": "POST",
+  "page": "mode=config&option=sfcloud_location",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {},
+  "response": {
+    "stat": "ok"
+  },
+  "status": 200
+}

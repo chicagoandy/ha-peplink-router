@@ -12,6 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import wan_data
 from .const import DOMAIN
+from . import sfc_entities
 from .devices import wan_device_info
 import time
 
@@ -22,11 +23,13 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
-    async_add_entities(
+    entities: list[TextEntity] = [
         PeplinkWifiPasswordText(coordinator, conn)
         for conn in coordinator.data.get("wan_status", {}).get("connection", [])
         if wan_data.is_wifi(conn)
-    )
+    ]
+    async_add_entities(entities)
+    sfc_entities.async_setup_platform("text", coordinator, entry, async_add_entities)
 
 
 class PeplinkWifiPasswordText(PeplinkControlEntity, TextEntity):
@@ -62,3 +65,5 @@ class PeplinkWifiPasswordText(PeplinkControlEntity, TextEntity):
         finally:
             self._attr_native_value = ""
             self.async_write_ha_state()
+
+

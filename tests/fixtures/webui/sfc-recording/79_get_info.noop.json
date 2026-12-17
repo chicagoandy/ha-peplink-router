@@ -1,0 +1,17 @@
+{
+  "body": null,
+  "func": "info.noop",
+  "method": "GET",
+  "page": "mode=config&option=sfcloud_client",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {
+    "func": "info.noop"
+  },
+  "response": {
+    "response": {
+      "ui": true
+    },
+    "stat": "ok"
+  },
+  "status": 200
+}

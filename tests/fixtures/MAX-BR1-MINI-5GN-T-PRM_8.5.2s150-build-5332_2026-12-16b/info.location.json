@@ -1,0 +1,15 @@
+{
+  "response": {
+    "gps": true,
+    "location": {
+      "altitude": 100.0,
+      "heading": 219.9,
+      "latitude": 40.0,
+      "longitude": -75.0,
+      "speed": 0.565889,
+      "timeElapsed": 17,
+      "timestamp": 1797450355
+    }
+  },
+  "stat": "ok"
+}

@@ -1,0 +1,30 @@
+{
+  "notice": {
+    "status": "beta"
+  },
+  "response": {
+    "peer": [
+      {
+        "serialNumber": "serialnumber-1",
+        "status": "CONNECTED"
+      }
+    ],
+    "profile": {
+      "60000": {
+        "master": true,
+        "name": "SFC-ATL",
+        "peerCount": 1,
+        "speedfusionConnectProtect": true,
+        "status": "CONNECTED",
+        "type": "SFC Client",
+        "userCount": 1,
+        "userShared": false
+      },
+      "order": [
+        60000
+      ],
+      "siteId": "REDACTED"
+    }
+  },
+  "stat": "ok"
+}

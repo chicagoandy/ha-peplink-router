@@ -29,6 +29,8 @@ ATTR_CLIENT_IP = "ip_address"
 
 # Options
 CONF_TRACKED_CLIENTS = "tracked_clients"  # MAC addresses with a device tracker
+# SpeedFusion Connect exit nodes and routing controls (web admin API, opt-in)
+CONF_SFC_CONTROL = "sfc_control"
 
 # Events
 EVENT_NEW_CLIENT = f"{DOMAIN}_new_client"  # a MAC never seen before connected

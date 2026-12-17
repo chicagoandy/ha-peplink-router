@@ -29,7 +29,7 @@ from homeassistant.const import (
     UnitOfLength,
     UnitOfSpeed,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import StateType
@@ -43,9 +43,12 @@ from homeassistant.config_entries import ConfigEntry
 
 from . import PeplinkDataUpdateCoordinator
 from .const import DOMAIN
+from . import sfc_entities
 from . import allowance as allowance_util
 from . import wan_data
 from . import clients as client_util
+from . import speedfusion as speedfusion_util
+from . import sfc as sfc_util
 from . import wifi as wifi_util
 from .devices import wan_device_info
 
@@ -309,7 +312,7 @@ WAN_STATUS_SENSOR_TYPES: tuple[PeplinkSensorEntityDescription, ...] = (
     ),
     PeplinkSensorEntityDescription(
         key="priority",
-        name="Priority",
+        name="WAN Priority",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=wan_data.priority,  # None (unknown) while the WAN is disabled
         icon="mdi:sort-numeric-ascending",
@@ -477,6 +480,11 @@ async def async_setup_entry(
 
     # Connected clients: count of active clients, full list as an attribute.
     entities.append(PeplinkConnectedClientsSensor(coordinator))
+    entities.extend(
+        PeplinkSimPrioritySensor(coordinator, conn)
+        for conn in coordinator.data.get("wan_status", {}).get("connection", [])
+        if wan_data.is_cellular(conn)
+    )
 
     # Wi-Fi WAN scan results and last join result.
     for conn in coordinator.data.get("wan_status", {}).get("connection", []):
@@ -595,6 +603,25 @@ async def async_setup_entry(
 
     # Add all entities
     async_add_entities(entities)
+
+    # SpeedFusion profiles (exit nodes) come and go: add sensors for new ones
+    # on the next poll; removed ones turn unavailable.
+    known: set[str] = set()
+
+    @callback
+    def _add_speedfusion() -> None:
+        # Site-to-site profiles only: SpeedFusion Connect exit nodes and the
+        # entry node are shown by the SpeedFusion Connect device's sensors.
+        current = [k for k in ((coordinator.data or {}).get("speedfusion") or {})
+                   if not k.startswith("sfc_")]
+        new = [k for k in current if k not in known]
+        if new:
+            known.update(new)
+            async_add_entities(PeplinkSpeedFusionStatusSensor(coordinator, k) for k in new)
+
+    _add_speedfusion()
+    config_entry.async_on_unload(coordinator.async_add_listener(_add_speedfusion))
+    sfc_entities.async_setup_platform("sensor", coordinator, config_entry, async_add_entities)
 
 
 class PeplinkSensor(CoordinatorEntity, SensorEntity):
@@ -1013,3 +1040,106 @@ class PeplinkAllowanceSensor(CoordinatorEntity, SensorEntity):
             return None
         monitor = self._monitor() or {}
         return {"start_day": monitor.get("start")}
+
+
+class PeplinkSpeedFusionStatusSensor(CoordinatorEntity, SensorEntity):
+    """Status of one SpeedFusion VPN profile (status.pepvpn).
+
+    start -> authen -> tunnel -> route -> connected; conflict means a route
+    clash with a peer. Peers are listed in the 'peers' attribute.
+    """
+
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:vpn"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(speedfusion_util.STATUSES)
+    _unrecorded_attributes = frozenset({"peers", "apps", "wifi", "clients"})
+
+    def __init__(self, coordinator: PeplinkDataUpdateCoordinator, profile_id: str) -> None:
+        super().__init__(coordinator)
+        entry_id = coordinator.config_entry.entry_id
+        self._profile_id = profile_id
+        name = (self._profile() or {}).get("name") or f"Profile {profile_id}"
+        # On its own exit-node device the device name says which node it is.
+        self._attr_name = f"SpeedFusion {name} Status"
+        self._attr_unique_id = f"{entry_id}_speedfusion_{profile_id}_status"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)})
+
+    def _profile(self) -> dict[str, Any] | None:
+        return ((self.coordinator.data or {}).get("speedfusion") or {}).get(self._profile_id)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._profile() is not None
+
+    @property
+    def native_value(self) -> str | None:
+        profile = self._profile()
+        return profile.get("status") if profile else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        profile = self._profile() or {}
+        attrs: dict[str, Any] = {
+            "type": profile.get("type"),
+            "peer_count": profile.get("peer_count"),
+            "connected_peers": profile.get("connected_peers"),
+            "peers": profile.get("peers", []),
+        }
+        code = profile.get("city_code")
+        routing = getattr(self.coordinator, "sfc_routing", None)
+        if code and routing is not None:
+            # What goes out through this exit node (SpeedFusion Connect controls on).
+            services = routing.get("services", {})
+            names = {
+                client_util.norm_mac(c["mac"]): client_util.client_name(c) or c["mac"]
+                for c in ((self.coordinator.data or {}).get("clients") or {}).get("client", [])
+                if client_util.is_mac(c.get("mac"))
+            }
+            attrs["apps"] = [services.get(s, s) for s, c in routing.get("saas", {}).items() if c == code]
+            attrs["wifi"] = [s for s, v in routing.get("accessPoint", {}).items() if v.get("code") == code]
+            attrs["clients"] = [names.get(m, m) for m, c in routing.get("client", {}).items() if c == code]
+        return attrs
+
+
+class PeplinkSimPrioritySensor(CoordinatorEntity, SensorEntity):
+    """SIM priority of a cellular WAN, e.g. "Peplink eSIM → SIM A + SIM B".
+
+    From the WAN config (re-read every 10 minutes and after a change by the
+    per-SIM priority selects). SIMs joined by
+    "+" share a priority group; disabled sources are in 'disabled'.
+    """
+
+    _attr_has_entity_name = True
+    _attr_name = "SIM Priority"
+    _attr_icon = "mdi:sim"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: PeplinkDataUpdateCoordinator, conn: dict[str, Any]) -> None:
+        super().__init__(coordinator)
+        self._wan_id = str(conn.get("id"))
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_wan{self._wan_id}_sim_priority"
+        self._attr_device_info = wan_device_info(coordinator, conn)
+
+    def _priority(self) -> dict[str, Any] | None:
+        return self.coordinator.sim_priority.get(self._wan_id)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._priority() is not None
+
+    @property
+    def native_value(self) -> str | None:
+        priority = self._priority()
+        return priority.get("summary") if priority else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        priority = self._priority() or {}
+        return {
+            "scheme": priority.get("scheme"),
+            "groups": priority.get("groups", []),
+            "disabled": priority.get("disabled", []),
+        }
+
+

@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from datetime import timedelta
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     CONF_HOST,
@@ -18,13 +20,17 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from . import allowance as allowance_util
+from . import speedfusion as speedfusion_util
+from . import sims as sim_util
+from . import sfc as sfc_util
+from . import sfc_entities
 from . import clients as client_util
 from . import wan_data
 from . import wifi as wifi_util
@@ -34,6 +40,7 @@ from .const import (
     CONF_POLL_FREQUENCY,
     CONF_CLIENT_ID,
     CONF_CLIENT_SECRET,
+    CONF_SFC_CONTROL,
     CONF_MAC,
     API_CLIENT_NAME,
     DEFAULT_POLL_FREQUENCY,
@@ -57,6 +64,33 @@ PLATFORMS: list[Platform] = [
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+@callback
+def _async_remove_old_sfc_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove SpeedFusion Connect entities and devices of 1.7.0b1-b4.
+
+    b1/b2 had per-item selects and buttons (unique IDs "<entry>_sfc_..."),
+    b3 a device per exit node ("<entry>_sfc_<code>") and per-node status
+    entities ("<entry>_speedfusion_sfc_..."), b4 one SpeedFusion Connect device
+    ("<entry>_sfc", entities "<entry>_sfcui_..."). Now exit and entry nodes
+    are devices "<entry>_sfcnode_<code>" and "<entry>_sfcentry".
+    """
+    entity_registry = er.async_get(hass)
+    # b5-b7 treated the tunnels of an exit node with several ("SFC-ATL (1)",
+    # "SFC-ATL (2 - tester)") as site-to-site profiles: "<entry>_speedfusion_<id>_..."
+    # with an SFC profile ID (60000 and up).
+    stray = re.compile(rf"^{re.escape(entry.entry_id)}_speedfusion_6\d{{4}}_(status|connected)$")
+    for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
+        uid = entity.unique_id or ""
+        if uid.startswith(tuple(f"{entry.entry_id}_{p}" for p in ("sfc_", "speedfusion_sfc_", "sfcui_"))) \
+                or stray.match(uid):
+            entity_registry.async_remove(entity.entity_id)
+    device_registry = dr.async_get(hass)
+    old_single, old_prefix = f"{entry.entry_id}_sfc", f"{entry.entry_id}_sfc_"
+    for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id):
+        if any(d == DOMAIN and (i == old_single or i.startswith(old_prefix)) for d, i in device.identifiers):
+            device_registry.async_remove_device(device.id)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -141,6 +175,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         # WAN sub-devices link to the router through its registry ID.
         coordinator.router_device_id = router_device.id
+
+        _async_remove_old_sfc_entities(hass, entry)
+        # Exit/entry node devices go when the node goes (sfc_entities).
+        sfc_entities.async_prune_devices(hass, entry, coordinator)
+        entry.async_on_unload(coordinator.async_add_listener(
+            lambda: sfc_entities.async_prune_devices(hass, entry, coordinator)))
 
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -289,10 +329,113 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.wifi_results: dict[str, dict[str, Any]] = {}  # wan_id -> last result
         self._wifi_watch: dict[str, float] = {}  # wan_id -> monotonic deadline
         self.wifi_saved: dict[str, list[dict[str, Any]]] = {}  # wan_id -> profiles
+        self.sim_priority: dict[str, dict[str, Any]] = {}  # cellular wan_id -> sims.parse
+        self.wan_config: dict[str, dict[str, Any]] = {}  # wan_id -> config.wan.connection entry
+        # SpeedFusion Connect controls (option sfc_control): exit nodes
+        # (sfc.parse_exit_nodes) and routing (sfc.parse_routing), None until read.
+        self.sfc_exit_nodes: dict[str, Any] | None = None
+        self.sfc_routing: dict[str, Any] | None = None
+        self.sfc_relay: dict[str, Any] | None = None  # sfc.parse_relay
+        self.sfc_relay_access: dict[str, Any] | None = None  # sfc.parse_relay_access
+        self.sfc_relay_incoming: list[dict[str, Any]] = []
+        self.sfc_ssids: list[str] = []  # Wi-Fi networks an SFC network can copy
+        self.sfc_new_wifi_names: dict[str, str] = {}  # exit node -> name for its next SFC Wi-Fi
+        self._sfc_at: float | None = None
         self._wifi_saved_at: float | None = None
 
+    @property
+    def sfc_control(self) -> bool:
+        return bool(self.config_entry.options.get(CONF_SFC_CONTROL, False))
+
+    async def async_refresh_sfc(self) -> None:
+        """Re-read SFC exit nodes and routing (every 10 min, and after a change)."""
+        self._sfc_at = time.monotonic()
+        try:
+            self.sfc_exit_nodes = sfc_util.parse_exit_nodes(await self.api.get_sfc_exit_nodes())
+        except Exception as err:  # keep the last known list
+            _LOGGER.debug("SFC exit nodes unavailable: %s", err)
+        try:
+            self.sfc_routing = await self.api.get_sfc_routing()
+        except Exception as err:
+            _LOGGER.debug("SFC routing unavailable: %s", err)
+        try:
+            self.sfc_ssids = await self.api.get_ssid_names()
+        except Exception as err:
+            _LOGGER.debug("Wi-Fi networks unavailable: %s", err)
+        try:
+            self.sfc_relay = sfc_util.parse_relay(await self.api.get_sfc_relay())
+            self.sfc_relay_access = sfc_util.parse_relay_access(await self.api.get_sfc_relay_access())
+        except Exception as err:
+            _LOGGER.debug("SFC relay unavailable: %s", err)
+        await self._async_refresh_relay_incoming()
+
+    async def _async_refresh_relay_incoming(self) -> None:
+        """Who is connected through the relay (every poll while relay is on)."""
+        if not (self.sfc_relay or {}).get("node"):
+            self.sfc_relay_incoming = []
+            return
+        try:
+            self.sfc_relay_incoming = sfc_util.parse_incoming(await self.api.get_sfc_relay_incoming())
+        except Exception as err:
+            _LOGGER.debug("SFC relay devices unavailable: %s", err)
+
+    def _wan_ids(self) -> list[int]:
+        ids = []
+        for conn in ((self.data or {}).get("wan_status") or {}).get("connection", []):
+            try:
+                ids.append(int(conn.get("id")))
+            except (TypeError, ValueError):
+                continue
+        return ids
+
+    async def _async_sfc_change(self, action) -> None:
+        """Run an SFC change, then re-read SFC data and refresh the entities."""
+        try:
+            await action()
+        finally:
+            await self.async_refresh_sfc()
+            self.async_update_listeners()
+        await self.async_request_refresh()
+
+    def _sfc_label(self, code: str) -> str:
+        return ((self.sfc_exit_nodes or {}).get("available") or {}).get(code, code)
+
+    def _notify_sfc(self, code: str, text: str) -> None:
+        """A notification for an exit node added or removed: the device page
+        that was used does not change by itself (HA keeps showing a removed device)."""
+        persistent_notification.async_create(
+            self.hass, text, title="Peplink SpeedFusion Connect",
+            notification_id=f"{DOMAIN}_{self.config_entry.entry_id}_sfc_{code}",
+        )
+
+    async def async_sfc_add_exit_node(self, code: str) -> None:
+        await self._async_sfc_change(lambda: self.api.add_sfc_exit_node(code, self._wan_ids()))
+        self._notify_sfc(code, f"{self._sfc_label(code)} exit node added. It is listed under "
+                               "the router's Connected devices.")
+
+    async def async_sfc_remove_exit_node(self, code: str) -> None:
+        label = self._sfc_label(code)
+        await self._async_sfc_change(lambda: self.api.remove_sfc_exit_node(code))
+        self._notify_sfc(code, f"{label} exit node removed. Anything routed through it "
+                               "now uses the normal WAN connections.")
+
+    async def async_sfc_apply(self, plan: dict[str, Any]) -> None:
+        """Apply Configure > SpeedFusion Connect (see PeplinkAPI.apply_sfc_plan)."""
+        await self._async_sfc_change(lambda: self.api.apply_sfc_plan(plan, self._wan_ids()))
+
+    async def async_sfc_set_relay(self, code: str | None) -> None:
+        await self._async_sfc_change(lambda: self.api.set_sfc_relay(code, self._wan_ids()))
+
+    async def async_sfc_set_relay_access(self, **changes: Any) -> None:
+        await self._async_sfc_change(lambda: self.api.set_sfc_relay_access(**changes))
+
+    async def async_sfc_route(
+        self, kind: str, key: str, code: str | None, reference: str | None = None
+    ) -> None:
+        await self._async_sfc_change(lambda: self.api.set_sfc_route(kind, key, code, reference))
+
     async def async_refresh_wifi_saved(self) -> None:
-        """Re-read saved Wi-Fi networks (config.wan.connection)."""
+        """Re-read the WAN config: saved Wi-Fi networks and cellular SIM priority."""
         try:
             config = await self.api.get_wan_config()
         except Exception as err:
@@ -303,7 +446,24 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for wan_id in config.get("order", [])
             if (config.get(str(wan_id)) or {}).get("wifi") is not None
         }
+        self.wan_config = {
+            str(wan_id): config[str(wan_id)]
+            for wan_id in config.get("order", [])
+            if isinstance(config.get(str(wan_id)), dict)
+        }
+        self.sim_priority = {
+            str(wan_id): parsed
+            for wan_id in config.get("order", [])
+            if (parsed := sim_util.parse(config.get(str(wan_id)))) is not None
+        }
         self._wifi_saved_at = time.monotonic()
+
+    async def async_set_sim_priority(self, wan_id: str, source: str, option: str) -> None:
+        """Set one SIM's priority ('Off' or a number) from a fresh read of the WAN config."""
+        config = await self.api.get_wan_config()
+        scheme = sim_util.scheme_update(config.get(str(wan_id)), source, option)
+        await self.api.set_sim_scheme(wan_id, scheme)
+        await self.async_refresh_wifi_saved()
 
     def watch_wifi_result(self, wan_id: str, seconds: float = 90) -> None:
         """Poll cmd.wifi.result for a while after a join (it takes 20-60 s)."""
@@ -448,10 +608,11 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.api.get_traffic_stats(),
                 self.api.get_location(),
                 _allowance(),
+                self.api.get_speedfusion_status(),
                 return_exceptions=True,
             )
             (wan_status, clients, system_info, traffic_stats, location_info,
-             allowance) = results
+             allowance, speedfusion) = results
 
             for name, result in (("WAN status", wan_status), ("client information", clients)):
                 if isinstance(result, PeplinkAuthFailed):
@@ -483,6 +644,12 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if allowance_due:
                 self._allowance = allowance
                 self._allowance_at = now
+            # Optional and common to lack (no SpeedFusion license or profiles),
+            # so a refusal is only a debug note, not a warning.
+            if isinstance(speedfusion, Exception):
+                _LOGGER.debug("SpeedFusion status unavailable: %s", speedfusion)
+                speedfusion = {}
+            speedfusion = speedfusion_util.parse(speedfusion)
 
             device_info = {"device_info": system_info.get("device_info", {})}
             system_time = system_info.get("system_time", {})
@@ -503,6 +670,11 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 await self._async_poll_wifi_results()
             # Saved networks change rarely: at start, every 10 min, and after
             # a join/forget (the platforms call async_refresh_wifi_saved).
+            if self.sfc_control:
+                if self._sfc_at is None or time.monotonic() - self._sfc_at > 600:
+                    await self.async_refresh_sfc()
+                else:
+                    await self._async_refresh_relay_incoming()
             if self._wifi_saved_at is None or time.monotonic() - self._wifi_saved_at > 600:
                 await self.async_refresh_wifi_saved()
 
@@ -532,6 +704,7 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "system_time": system_time,
                 "location_info": location_info,
                 "allowance": allowance,
+                "speedfusion": speedfusion,
             }
                 
         except PeplinkAuthFailed as err:

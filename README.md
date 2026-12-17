@@ -32,7 +32,16 @@ Monitor and control a Peplink / Pepwave router from Home Assistant over its loca
   - Speed Sensor (meters per second)
   - Altitude Sensor (meters)
   - Heading Sensor (degrees)
-- **Connected Clients**: one sensor with the number of active clients and the full list (name, IP, MAC, connection type, SSID, signal) as its `clients` attribute
+- **Connected Clients**: one sensor with the number of active clients and the full list as its `clients` attribute: name, IP, MAC, connection type, SSID, VLAN, Wi-Fi signal (`signal_dbm`, `signal_level` 1–5), live speed (`download_kbps`, `upload_kbps`) and DHCP lease (`lease_expires_in` seconds, `lease_type`). Tracked clients carry the same data as attributes
+- **SpeedFusion Connect (beta)**: turn on **Configure → SpeedFusion Connect controls (beta)**. Then, on the router's page:
+  - **Add exit node**: pick a location (A–Z, up to 3). It appears under the router's **Connected devices** as e.g. **Atlanta (ATL) exit node**, like a WAN. On that page: **Connected** and **Tunnel status**; **Tunnels** (how many, with each tunnel's name, status and WAN priorities as attributes; tunnels are edited in the web admin); **Clients**, **Apps** and **Wi-Fi networks** going through it (by name); **Apps – add / remove** (Zoom, Teams, Office 365...), **Clients – add / remove** (any device on the router), **Wi-Fi networks – add / remove** (type **Wi-Fi networks – new name**, then pick the network to copy under add); and **Remove exit node** (under Controls). The selects act as soon as you pick, then go blank again. The router decides by app first, then Wi-Fi network, then client.
+  - **Remove exit node**: pick a configured exit node to remove it (the same as the button on its page). Adding or removing an exit node posts a notification, since the page you used does not change by itself.
+  - **Entry node** (relay mode: lets other Peplink devices on your account come in through this router): pick a relay city to turn it on (None turns it off). It appears as an **entry node** device with **Connected**, **Connected devices**, **Network access**, **Device access**, **Allowed devices – add** (type a serial number, optionally a note, and press Enter) and **Allowed devices – remove**.
+
+  Beta: built from recordings of the web admin on a BR1 Mini 5G (firmware 8.5.2); exit nodes and the entry node use the router's undocumented web admin API, so a firmware update could break them. The relay's sharing code is never shown in Home Assistant.
+- **SIM Priority** (each cellular WAN, diagnostic): the router's SIM order with the web admin's names, e.g. `Peplink eSIM → SIM A + SIM B` (`+` means the same priority group, used together), with `groups` and `disabled` attributes. Re-read every 10 minutes and after a change.
+- **SIM Priority – <SIM>** selects (each cellular WAN, one per SIM the web admin shows: SIM A, SIM B, RemoteSIM, FusionSIM, Peplink eSIM): `Off` or `1`–`3`, like the web admin's Custom Selection. SIMs with the same number are used together, `1` first. A physical slot's select has a `card_detected` attribute. Turning off the last SIM is refused.
+- **SpeedFusion VPN** (each SpeedFusion profile on the router): a **SpeedFusion *profile*** connectivity sensor (on while connected) and a **SpeedFusion *profile* Status** sensor (`start`, `authen`, `tunnel`, `route`, `conflict`, `connected`) with its peers' names and status as attributes. Profiles added later appear after reloading the integration; routers without SpeedFusion simply get none
 - **Client Tracking (opt-in)**: pick clients under **Configure → Clients to track** to get a device tracker for each, e.g. phones for presence or devices with no integration of their own
 - **New Client Event**: `peplink_router_new_client` fires when a device that has never been seen before joins the network (event data: `mac`, `name`, `ip`, `connection_type`, `ssid`), handy for "unknown device" alerts
 - **Traffic Statistics**:
@@ -42,8 +51,8 @@ Monitor and control a Peplink / Pepwave router from Home Assistant over its loca
   - Total Upload (data rate sensor)
 - **Controls** (they change the router's configuration):
   - **Enabled** switch per WAN (`config.wan.connection`, then apply)
-  - **Routing Mode** select per WAN: NAT or IP Forwarding (then apply)
-  - **Priority** select per enabled WAN: priority group 1-4, 1 = highest (then apply). WANs in a lower group are used only when every WAN above is down; swap two WANs' groups to change which one is preferred
+  - **WAN Routing Mode** select per WAN: NAT or IP Forwarding (then apply)
+  - **WAN Priority** select per enabled WAN (and a WAN Priority sensor): priority group 1-4, 1 = highest (then apply). WANs in a lower group are used only when every WAN above is down; swap two WANs' groups to change which one is preferred
   - **Reset Cellular Module** and **Rescan Cellular Network** buttons for cellular WANs
   - **Reboot** button for the router
   - **Reboot / Stow / Unstow Starlink** buttons for a WAN named "Starlink" (firmware 8.5.0+, needs a Care Plan)
@@ -110,7 +119,7 @@ Setup uses your admin login once to create an **API client** named "Home Assista
 
 ## WAN Routing Mode: NAT vs IP Forwarding
 
-Each WAN has a **Routing Mode** select (under **Configuration** on the WAN's device page) with two options. Changing it saves the setting on the router and applies the configuration, so that WAN, and possibly others, may drop briefly while the router applies it.
+Each WAN has a **WAN Routing Mode** select (under **Configuration** on the WAN's device page) with two options. Changing it saves the setting on the router and applies the configuration, so that WAN, and possibly others, may drop briefly while the router applies it.
 
 ### NAT (default, and the right choice almost always)
 
@@ -134,7 +143,7 @@ To switch from an automation or script:
 ```yaml
 action: select.select_option
 target:
-  entity_id: select.wan_1_routing_mode   # your WAN's Routing Mode select
+  entity_id: select.wan_1_routing_mode   # your WAN's WAN Routing Mode select
 data:
   option: NAT   # or "IP Forwarding"
 ```

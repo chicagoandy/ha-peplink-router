@@ -1,0 +1,379 @@
+{
+  "body": {
+    "action": "add",
+    "func": "config.speedfusionConnectRelay",
+    "hash": "REDACTED",
+    "list": [
+      {
+        "authentication": {
+          "shareRemoteId": false,
+          "type": ""
+        },
+        "bandwidthLimit": null,
+        "checkPoint": false,
+        "cityCode": "DFW",
+        "enable": true,
+        "encryption": "aes256",
+        "forwardErrorCorrection": {
+          "burst": false,
+          "level": null
+        },
+        "fragmentationScheme": "",
+        "id": 0,
+        "masterId": 0,
+        "nat": {
+          "enable": false,
+          "lan": 0
+        },
+        "remoteServer": null,
+        "speedfusionConnectRelay": {
+          "shareCode": ""
+        },
+        "tos": false,
+        "trafficDistribution": {
+          "detail": {
+            "congestionLatency": 100,
+            "detectPacketLoss": true,
+            "handleBufferbloat": true,
+            "jitterBuffer": null,
+            "optimizeTcpAck": true
+          },
+          "mode": "dynamic_wrr"
+        },
+        "tunnel": {
+          "id": 1,
+          "name": ""
+        },
+        "wan": {
+          "1": {
+            "direction": "0",
+            "latency": {
+              "unit": "ms",
+              "value": ""
+            },
+            "priority": "1",
+            "pullback": {
+              "unit": "ms"
+            },
+            "remote": "0"
+          },
+          "2": {
+            "direction": "0",
+            "latency": {
+              "unit": "ms",
+              "value": ""
+            },
+            "priority": "1",
+            "pullback": {
+              "unit": "ms"
+            },
+            "remote": "0"
+          },
+          "3": {
+            "direction": "0",
+            "latency": {
+              "unit": "ms",
+              "value": ""
+            },
+            "priority": "1",
+            "pullback": {
+              "unit": "ms"
+            },
+            "remote": "0"
+          },
+          "4": {
+            "direction": "0",
+            "latency": {
+              "unit": "ms",
+              "value": ""
+            },
+            "priority": "1",
+            "pullback": {
+              "unit": "ms"
+            },
+            "remote": "0"
+          },
+          "5": {
+            "direction": "0",
+            "latency": {
+              "unit": "ms",
+              "value": ""
+            },
+            "priority": "1",
+            "pullback": {
+              "unit": "ms"
+            },
+            "remote": "0"
+          },
+          "order": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "wanSmoothing": "",
+        "wanSmoothingOnSameLink": ""
+      }
+    ],
+    "reference": "yes",
+    "webui": "yes"
+  },
+  "func": "config.speedfusionConnectRelay",
+  "method": "POST",
+  "page": "mode=config&option=sfcloud_home_server",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {},
+  "response": {
+    "hash": "REDACTED",
+    "response": {
+      "60000": {
+        "authentication": {
+          "detail": [
+            {
+              "psk": "",
+              "remoteId": ""
+            }
+          ],
+          "type": "psk"
+        },
+        "checkPoint": false,
+        "cityCode": "DFW",
+        "enable": true,
+        "encryption": "aes256",
+        "name": "SFC-RELAY-SERVER-DFW",
+        "speedfusionConnectRelay": {
+          "shareCode": "REDACTED"
+        },
+        "trafficDistribution": {
+          "detail": {
+            "congestionLatency": 100,
+            "detectPacketLoss": true,
+            "handleBufferbloat": true,
+            "optimizeTcpAck": true
+          },
+          "mode": "dynamic_wrr"
+        },
+        "wan": {
+          "1": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "2": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "3": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "4": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "5": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "order": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      },
+      "order": [
+        60000
+      ],
+      "reference": {
+        "compatibility": {
+          "order": []
+        },
+        "location": [
+          {
+            "checkPoint": false,
+            "city": "Sydney",
+            "cityCode": "SYD",
+            "country": "Australia, Sydney",
+            "custom": false,
+            "name": "Australia, Sydney (SYD)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Toronto",
+            "cityCode": "YTO",
+            "country": "Canada, Toronto",
+            "custom": false,
+            "name": "Canada, Toronto (YTO)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Helsinki",
+            "cityCode": "HEL",
+            "country": "Finland, Helsinki",
+            "custom": false,
+            "name": "Finland, Helsinki (HEL)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Frankfurt",
+            "cityCode": "FRA",
+            "country": "Germany, Frankfurt",
+            "custom": false,
+            "name": "Germany, Frankfurt (FRA)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Hong Kong",
+            "cityCode": "HKG",
+            "country": "Hong Kong",
+            "custom": false,
+            "name": "Hong Kong (HKG)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Bangalore",
+            "cityCode": "BLR",
+            "country": "India, Bangalore",
+            "custom": false,
+            "name": "India, Bangalore (BLR)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Tel Aviv",
+            "cityCode": "TLV",
+            "country": "Israel, Tel Aviv",
+            "custom": false,
+            "name": "Israel, Tel Aviv (TLV)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Tokyo",
+            "cityCode": "TYO",
+            "country": "Japan, Tokyo",
+            "custom": false,
+            "name": "Japan, Tokyo (TYO)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Amsterdam",
+            "cityCode": "AMS",
+            "country": "Netherlands, Amsterdam",
+            "custom": false,
+            "name": "Netherlands, Amsterdam (AMS)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Warsaw",
+            "cityCode": "WAW",
+            "country": "Poland, Warsaw",
+            "custom": false,
+            "name": "Poland, Warsaw (WAW)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Singapore",
+            "cityCode": "SIN",
+            "country": "Singapore",
+            "custom": false,
+            "name": "Singapore (SIN)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Madrid",
+            "cityCode": "MAD",
+            "country": "Spain, Madrid",
+            "custom": false,
+            "name": "Spain, Madrid (MAD)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "London",
+            "cityCode": "LON",
+            "country": "United Kingdom, London",
+            "custom": false,
+            "name": "United Kingdom, London (LON)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Chicago",
+            "cityCode": "CHI",
+            "country": "United States, Chicago",
+            "custom": false,
+            "name": "United States, Chicago (CHI)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "Dallas",
+            "cityCode": "DFW",
+            "country": "United States, Dallas",
+            "custom": false,
+            "name": "United States, Dallas (DFW)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "New York",
+            "cityCode": "NYC",
+            "country": "United States, New York",
+            "custom": false,
+            "name": "United States, New York (NYC)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "San Francisco",
+            "cityCode": "SFO",
+            "country": "United States, San Francisco",
+            "custom": false,
+            "name": "United States, San Francisco (SFO)",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "San Jose",
+            "cityCode": "SJC",
+            "country": "United States, San Jose",
+            "custom": false,
+            "name": "United States, San Jose (SJC)",
+            "sfh": true
+          }
+        ]
+      }
+    },
+    "stat": "ok"
+  },
+  "status": 200
+}
