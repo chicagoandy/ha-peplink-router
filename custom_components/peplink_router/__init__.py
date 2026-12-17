@@ -8,6 +8,7 @@ import time
 from datetime import timedelta
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     CONF_HOST,
@@ -396,11 +397,27 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.async_update_listeners()
         await self.async_request_refresh()
 
+    def _sfc_label(self, code: str) -> str:
+        return ((self.sfc_exit_nodes or {}).get("available") or {}).get(code, code)
+
+    def _notify_sfc(self, code: str, text: str) -> None:
+        """A notification for an exit node added or removed: the device page
+        that was used does not change by itself (HA keeps showing a removed device)."""
+        persistent_notification.async_create(
+            self.hass, text, title="Peplink SpeedFusion Connect",
+            notification_id=f"{DOMAIN}_{self.config_entry.entry_id}_sfc_{code}",
+        )
+
     async def async_sfc_add_exit_node(self, code: str) -> None:
         await self._async_sfc_change(lambda: self.api.add_sfc_exit_node(code, self._wan_ids()))
+        self._notify_sfc(code, f"{self._sfc_label(code)} exit node added. It is listed under "
+                               "the router's Connected devices.")
 
     async def async_sfc_remove_exit_node(self, code: str) -> None:
+        label = self._sfc_label(code)
         await self._async_sfc_change(lambda: self.api.remove_sfc_exit_node(code))
+        self._notify_sfc(code, f"{label} exit node removed. Anything routed through it "
+                               "now uses the normal WAN connections.")
 
     async def async_sfc_apply(self, plan: dict[str, Any]) -> None:
         """Apply Configure > SpeedFusion Connect (see PeplinkAPI.apply_sfc_plan)."""

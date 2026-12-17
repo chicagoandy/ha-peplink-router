@@ -146,6 +146,23 @@ class AddExitNodeSelect(_PickMixin, _SfcEntity, SelectEntity):
         await self.coordinator.async_sfc_add_exit_node(key)
 
 
+class RemoveExitNodeSelect(_PickMixin, _SfcEntity, SelectEntity):
+    """Pick a configured exit node to remove it (same as its page's Remove exit node)."""
+
+    _attr_name = "Remove exit node"
+    _attr_icon = "mdi:map-marker-remove"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: Any) -> None:
+        super().__init__(coordinator, "sfcrouter_remove_exit_node", _router_device(coordinator))
+
+    def _items(self) -> dict[str, str]:
+        return {code: node["label"] for code, node in self._configured.items()}
+
+    async def _act(self, key: str) -> None:
+        await self.coordinator.async_sfc_remove_exit_node(key)
+
+
 class EntryNodeSelect(_SfcEntity, SelectEntity):
     """None (relay mode off) or the city the entry node runs at."""
 
@@ -548,7 +565,7 @@ class AddAllowedDevice(_EntryEntity, TextEntity):
 # ---- wiring --------------------------------------------------------------------
 
 ROUTER: dict[str, list[Callable[[Any], Any]]] = {
-    "select": [AddExitNodeSelect, EntryNodeSelect],
+    "select": [AddExitNodeSelect, RemoveExitNodeSelect, EntryNodeSelect],
 }
 NODE: dict[str, list[Callable[[Any, str], Any]]] = {
     "binary_sensor": [NodeConnected],
