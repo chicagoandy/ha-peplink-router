@@ -50,7 +50,7 @@ Monitor and control a Peplink / Pepwave router from Home Assistant over its loca
   - Total Upload (data rate sensor)
 - **Controls** (they change the router's configuration):
   - **Enabled** switch per WAN (`config.wan.connection`, then apply)
-  - **Routing Mode** select per WAN: NAT or IP Forwarding (then apply)
+  - **WAN Routing Mode** select per WAN: NAT or IP Forwarding (then apply)
   - **WAN Priority** select per enabled WAN (and a WAN Priority sensor): priority group 1-4, 1 = highest (then apply). WANs in a lower group are used only when every WAN above is down; swap two WANs' groups to change which one is preferred
   - **Reset Cellular Module** and **Rescan Cellular Network** buttons for cellular WANs
   - **Reboot** button for the router
@@ -118,7 +118,7 @@ Setup uses your admin login once to create an **API client** named "Home Assista
 
 ## WAN Routing Mode: NAT vs IP Forwarding
 
-Each WAN has a **Routing Mode** select (under **Configuration** on the WAN's device page) with two options. Changing it saves the setting on the router and applies the configuration, so that WAN, and possibly others, may drop briefly while the router applies it.
+Each WAN has a **WAN Routing Mode** select (under **Configuration** on the WAN's device page) with two options. Changing it saves the setting on the router and applies the configuration, so that WAN, and possibly others, may drop briefly while the router applies it.
 
 ### NAT (default, and the right choice almost always)
 
@@ -142,7 +142,7 @@ To switch from an automation or script:
 ```yaml
 action: select.select_option
 target:
-  entity_id: select.wan_1_routing_mode   # your WAN's Routing Mode select
+  entity_id: select.wan_1_routing_mode   # your WAN's WAN Routing Mode select
 data:
   option: NAT   # or "IP Forwarding"
 ```

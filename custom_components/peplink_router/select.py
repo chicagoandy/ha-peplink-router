@@ -68,7 +68,7 @@ async def async_setup_entry(
 class PeplinkRoutingModeSelect(PeplinkControlEntity, SelectEntity):
     """NAT or IP Forwarding for one WAN (config.wan.connection + apply)."""
 
-    _attr_name = "Routing Mode"
+    _attr_name = "WAN Routing Mode"
     _attr_icon = "mdi:swap-horizontal"
     _attr_entity_category = EntityCategory.CONFIG
     _attr_options = list(ROUTING_MODES)
