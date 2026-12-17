@@ -312,7 +312,7 @@ WAN_STATUS_SENSOR_TYPES: tuple[PeplinkSensorEntityDescription, ...] = (
     ),
     PeplinkSensorEntityDescription(
         key="priority",
-        name="Priority",
+        name="WAN Priority",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=wan_data.priority,  # None (unknown) while the WAN is disabled
         icon="mdi:sort-numeric-ascending",

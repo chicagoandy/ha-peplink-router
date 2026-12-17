@@ -99,7 +99,7 @@ class PeplinkPrioritySelect(PeplinkControlEntity, SelectEntity):
     WANs in a lower group are only used when every WAN in the groups above is down.
     """
 
-    _attr_name = "Priority"
+    _attr_name = "WAN Priority"
     _attr_icon = "mdi:sort-numeric-ascending"
     _attr_entity_category = EntityCategory.CONFIG
     _attr_options = PRIORITY_OPTIONS
@@ -234,7 +234,8 @@ class PeplinkSimPrioritySelect(PeplinkControlEntity, SelectEntity):
     def __init__(self, coordinator: Any, conn: dict[str, Any], source: str) -> None:
         super().__init__(coordinator, str(conn.get("id")), f"sim_priority_{source}")
         self._source = source
-        self._attr_name = f"{sims.label(source)} priority"
+        # "SIM Priority – SIM A": HA lists entities A-Z, so the SIM selects stay together.
+        self._attr_name = f"SIM Priority – {sims.label(source)}"
         self._attr_device_info = wan_device_info(coordinator, conn)
 
     def _current(self) -> str | None:

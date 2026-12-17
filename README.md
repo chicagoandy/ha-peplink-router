@@ -39,7 +39,7 @@ Monitor and control a Peplink / Pepwave router from Home Assistant over its loca
 
   Beta: built from recordings of the web admin on a BR1 Mini 5G (firmware 8.5.2); exit nodes and the entry node use the router's undocumented web admin API, so a firmware update could break them. The relay's sharing code is never shown in Home Assistant.
 - **SIM Priority** (each cellular WAN, diagnostic): the router's SIM order with the web admin's names, e.g. `Peplink eSIM → SIM A + SIM B` (`+` means the same priority group, used together), with `groups` and `disabled` attributes. Re-read every 10 minutes and after a change.
-- **SIM priority selects** (each cellular WAN, one per SIM the web admin shows: SIM A, SIM B, RemoteSIM, FusionSIM, Peplink eSIM): `Off` or `1`–`3`, like the web admin's Custom Selection. SIMs with the same number are used together, `1` first. A physical slot's select has a `card_detected` attribute. Turning off the last SIM is refused.
+- **SIM Priority – <SIM>** selects (each cellular WAN, one per SIM the web admin shows: SIM A, SIM B, RemoteSIM, FusionSIM, Peplink eSIM): `Off` or `1`–`3`, like the web admin's Custom Selection. SIMs with the same number are used together, `1` first. A physical slot's select has a `card_detected` attribute. Turning off the last SIM is refused.
 - **SpeedFusion VPN** (each SpeedFusion profile on the router): a **SpeedFusion *profile*** connectivity sensor (on while connected) and a **SpeedFusion *profile* Status** sensor (`start`, `authen`, `tunnel`, `route`, `conflict`, `connected`) with its peers' names and status as attributes. Profiles added later appear after reloading the integration; routers without SpeedFusion simply get none
 - **Client Tracking (opt-in)**: pick clients under **Configure → Clients to track** to get a device tracker for each, e.g. phones for presence or devices with no integration of their own
 - **New Client Event**: `peplink_router_new_client` fires when a device that has never been seen before joins the network (event data: `mac`, `name`, `ip`, `connection_type`, `ssid`), handy for "unknown device" alerts
@@ -51,7 +51,7 @@ Monitor and control a Peplink / Pepwave router from Home Assistant over its loca
 - **Controls** (they change the router's configuration):
   - **Enabled** switch per WAN (`config.wan.connection`, then apply)
   - **Routing Mode** select per WAN: NAT or IP Forwarding (then apply)
-  - **Priority** select per enabled WAN: priority group 1-4, 1 = highest (then apply). WANs in a lower group are used only when every WAN above is down; swap two WANs' groups to change which one is preferred
+  - **WAN Priority** select per enabled WAN (and a WAN Priority sensor): priority group 1-4, 1 = highest (then apply). WANs in a lower group are used only when every WAN above is down; swap two WANs' groups to change which one is preferred
   - **Reset Cellular Module** and **Rescan Cellular Network** buttons for cellular WANs
   - **Reboot** button for the router
   - **Reboot / Stow / Unstow Starlink** buttons for a WAN named "Starlink" (firmware 8.5.0+, needs a Care Plan)
