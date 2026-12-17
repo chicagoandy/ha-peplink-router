@@ -1269,6 +1269,16 @@ class PeplinkAPI:
         await self._post("config.wan.connection", {"action": "update", "list": items})
         await self.apply_config()
 
+    async def set_sim_scheme(self, conn_id: int | str, scheme: dict[str, Any]) -> None:
+        """Set a cellular WAN's SIM priorities (cellular.scheme, built by
+        sims.scheme_update), then apply. The router merges the update, so
+        sources not sent (eSIM profile slots) keep their settings."""
+        await self._post(
+            "config.wan.connection",
+            {"action": "update", "list": [{"id": int(conn_id), "cellular": {"scheme": scheme}}]},
+        )
+        await self.apply_config()
+
     async def set_wan_routing_mode(self, conn_id: int | str, mode: str) -> None:
         """Set a WAN's routing mode to 'NAT' or 'IP Forwarding', then apply."""
         if mode not in ROUTING_MODES:

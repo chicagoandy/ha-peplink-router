@@ -1103,9 +1103,10 @@ class PeplinkSpeedFusionStatusSensor(CoordinatorEntity, SensorEntity):
 
 
 class PeplinkSimPrioritySensor(CoordinatorEntity, SensorEntity):
-    """SIM priority of a cellular WAN, e.g. "SpeedFusion Connect 5G → SIM 1 + SIM 2".
+    """SIM priority of a cellular WAN, e.g. "Peplink eSIM → SIM A + SIM B".
 
-    Read only, from the WAN config (re-read every 10 minutes). SIMs joined by
+    From the WAN config (re-read every 10 minutes and after a change by the
+    per-SIM priority selects). SIMs joined by
     "+" share a priority group; disabled sources are in 'disabled'.
     """
 

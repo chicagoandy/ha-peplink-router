@@ -13,7 +13,7 @@ import voluptuous as vol
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from . import wan_data, wifi
+from . import sims, wan_data, wifi
 from .const import DOMAIN
 from . import sfc_entities
 from .devices import wan_device_info
@@ -41,6 +41,12 @@ async def async_setup_entry(
         PeplinkWifiNetworkSelect(coordinator, conn)
         for conn in connections
         if wan_data.is_wifi(conn)
+    ]
+    entities += [
+        PeplinkSimPrioritySelect(coordinator, conn, source)
+        for conn in connections
+        if wan_data.is_cellular(conn)
+        for source in sims.sources(coordinator.wan_config.get(str(conn.get("id"))))
     ]
     async_add_entities(entities)
     sfc_entities.async_setup_platform("select", coordinator, entry, async_add_entities)
@@ -216,3 +222,47 @@ class PeplinkWifiNetworkSelect(PeplinkControlEntity, SelectEntity):
 
         await self._run(forget, f"forget '{ssid}' on WAN {wan_id}")
 
+
+
+class PeplinkSimPrioritySelect(PeplinkControlEntity, SelectEntity):
+    """One SIM's priority on a cellular WAN: Off or 1-3, like the web admin's
+    Custom Selection (SIMs with the same number are used together, 1 first)."""
+
+    _attr_icon = "mdi:sim"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: Any, conn: dict[str, Any], source: str) -> None:
+        super().__init__(coordinator, str(conn.get("id")), f"sim_priority_{source}")
+        self._source = source
+        self._attr_name = f"{sims.label(source)} priority"
+        self._attr_device_info = wan_device_info(coordinator, conn)
+
+    def _current(self) -> str | None:
+        return sims.priority_option(self.coordinator.wan_config.get(self._wan_id), self._source)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._current() is not None
+
+    @property
+    def options(self) -> list[str]:
+        return sims.options(self._current())
+
+    @property
+    def current_option(self) -> str | None:
+        return self._current()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        conn = self._connection() or {}
+        sim = ((wan_data.cellular(conn).get("sim") or {}).get(self._source)) or {}
+        if "simCardDetected" in sim:
+            return {"card_detected": bool(sim["simCardDetected"])}
+        return {}
+
+    async def async_select_option(self, option: str) -> None:
+        await self._run(
+            lambda: self.coordinator.async_set_sim_priority(self._wan_id, self._source, option),
+            f"set {sims.label(self._source)} priority to {option}",
+        )
+        self.async_write_ha_state()

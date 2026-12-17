@@ -44,7 +44,7 @@ def test_cellular_values(br1):
     assert wan_data.band_signal(cell, "rsrp") < 0
     # 5G NR bands report no RSSI: sensor is skipped, not shown as unknown.
     assert wan_data.band_signal(cell, "rssi") is None
-    assert wan_data.active_sim(cell) == "SIM 1"
+    assert wan_data.active_sim(cell) == "SIM A"
 
 
 def test_non_cellular_returns_none(br1):

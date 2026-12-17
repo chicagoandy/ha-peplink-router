@@ -323,6 +323,7 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._wifi_watch: dict[str, float] = {}  # wan_id -> monotonic deadline
         self.wifi_saved: dict[str, list[dict[str, Any]]] = {}  # wan_id -> profiles
         self.sim_priority: dict[str, dict[str, Any]] = {}  # cellular wan_id -> sims.parse
+        self.wan_config: dict[str, dict[str, Any]] = {}  # wan_id -> config.wan.connection entry
         # SpeedFusion Connect controls (option sfc_control): exit nodes
         # (sfc.parse_exit_nodes) and routing (sfc.parse_routing), None until read.
         self.sfc_exit_nodes: dict[str, Any] | None = None
@@ -422,12 +423,24 @@ class PeplinkDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for wan_id in config.get("order", [])
             if (config.get(str(wan_id)) or {}).get("wifi") is not None
         }
+        self.wan_config = {
+            str(wan_id): config[str(wan_id)]
+            for wan_id in config.get("order", [])
+            if isinstance(config.get(str(wan_id)), dict)
+        }
         self.sim_priority = {
             str(wan_id): parsed
             for wan_id in config.get("order", [])
             if (parsed := sim_util.parse(config.get(str(wan_id)))) is not None
         }
         self._wifi_saved_at = time.monotonic()
+
+    async def async_set_sim_priority(self, wan_id: str, source: str, option: str) -> None:
+        """Set one SIM's priority ('Off' or a number) from a fresh read of the WAN config."""
+        config = await self.api.get_wan_config()
+        scheme = sim_util.scheme_update(config.get(str(wan_id)), source, option)
+        await self.api.set_sim_scheme(wan_id, scheme)
+        await self.async_refresh_wifi_saved()
 
     def watch_wifi_result(self, wan_id: str, seconds: float = 90) -> None:
         """Poll cmd.wifi.result for a while after a join (it takes 20-60 s)."""
