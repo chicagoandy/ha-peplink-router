@@ -224,7 +224,12 @@ class PeplinkAPI:
             sep = "&" if "?" in url else "?"
             return f"{url}{sep}accessToken={quote(self._access_token, safe='')}", {}
         if self._auth_cookie:
-            return url, {"Cookie": f"bauth={self._auth_cookie}"}
+            # Firmware 8.6.1 answers 401 to a cookie-session POST without a
+            # non-empty X-Requested-With (XSRF protection; any value will do).
+            return url, {
+                "Cookie": f"bauth={self._auth_cookie}",
+                "X-Requested-With": "home-assistant",
+            }
         return url, {}
 
     async def _grant_token(self) -> bool:

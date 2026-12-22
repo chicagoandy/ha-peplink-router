@@ -104,7 +104,7 @@ Once the integration is installed, Home Assistant usually finds the router by it
    - **Verify SSL** (optional): Disable this if your router uses a self-signed certificate
    - **Polling Frequency** (optional): How often to poll the router for updates (in seconds, default: 5)
    - **Advanced** (collapsed, optional):
-     - **API client name**: the client to reuse or create (default "Home Assistant"). Some routers refuse to add a second API client; if yours already has one (for example "HA", used by a REST sensor), enter its name to reuse it
+     - **API client name**: the client to reuse or create (default "Home Assistant"). If your router already has one (for example "HA", used by a REST sensor), you can enter its name to reuse it
      - **Client ID** and **Client secret**: use an existing client directly. The admin login is then not needed. A read-only client shows data but can't run the controls
 4. Click "Submit"
 
