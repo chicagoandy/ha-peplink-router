@@ -28,6 +28,7 @@ from .const import (
     CONF_CLIENT_SECRET,
     CONF_MAC,
     CONF_POLL_FREQUENCY,
+    CONF_SFC_CONTROL,
     CONF_TRACKED_CLIENTS,
     DEFAULT_POLL_FREQUENCY,
     SECTION_ADVANCED,
@@ -414,6 +415,10 @@ class PeplinkLocalOptionsFlowHandler(config_entries.OptionsFlow):
                         CONF_TRACKED_CLIENTS,
                         default=tracked,
                     ): cv.multi_select(choices),
+                    vol.Optional(
+                        CONF_SFC_CONTROL,
+                        default=current.get(CONF_SFC_CONTROL, False),
+                    ): bool,
                 }
             ),
         )

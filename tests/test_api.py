@@ -18,7 +18,7 @@ from pathlib import Path
 
 import aiohttp
 import pytest
-from aioresponses import aioresponses
+from aioresponses import CallbackResult, aioresponses
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "custom_components" / "peplink_router"))
@@ -321,3 +321,41 @@ async def test_firmware_version_from_info_firmware(api: PeplinkAPI) -> None:
         m.get(f"{BASE}/api/info.firmware", payload=load(BR1_MINI, "info.firmware"))
         await api.connect()
         assert await api.get_firmware_version() == "8.5.2s150 build 5332"
+
+
+async def test_clients_use_the_detailed_list() -> None:
+    """get_clients asks for signal, speed and lease (infoType=signalStrength)."""
+    seen: list[str] = []
+    async with aiohttp.ClientSession() as session:
+        api = PeplinkAPI(host=HOST, session=session, verify_ssl=False,
+                         client_id="cid", client_secret="secret")
+        with aioresponses() as m:
+            m.post(f"{BASE}/api/auth.token.grant",
+                   payload={"stat": "ok", "response": {"accessToken": "t", "expiresIn": 172800}})
+
+            def detailed(url, **kwargs):
+                seen.append(str(url))
+                return CallbackResult(payload=load(BR1_MINI, "status.client.active"))
+
+            m.get(re.compile(rf"^{re.escape(BASE)}/api/status\.client(\?.*)?$"), callback=detailed)
+            assert await api.connect()
+            result = await api.get_clients()
+    assert "infoType=signalStrength" in seen[0]
+    assert any("speed" in c for c in result["client"])
+
+
+async def test_clients_fall_back_to_the_plain_list() -> None:
+    """A router that refuses infoType still gets its clients listed."""
+    async with aiohttp.ClientSession() as session:
+        api = PeplinkAPI(host=HOST, session=session, verify_ssl=False,
+                         client_id="cid", client_secret="secret")
+        with aioresponses() as m:
+            m.post(f"{BASE}/api/auth.token.grant",
+                   payload={"stat": "ok", "response": {"accessToken": "t", "expiresIn": 172800}})
+            m.get(re.compile(rf"^{re.escape(BASE)}/api/status\.client\?.*infoType.*$"),
+                  payload={"stat": "fail", "code": 400, "message": "Invalid parameter"})
+            m.get(re.compile(rf"^{re.escape(BASE)}/api/status\.client(\?accessToken=[^&]*)?$"),
+                  payload=load(BR1_MINI, "status.client"))
+            assert await api.connect()
+            result = await api.get_clients()
+    assert len(result["client"]) == len(load(BR1_MINI, "status.client")["response"]["list"])

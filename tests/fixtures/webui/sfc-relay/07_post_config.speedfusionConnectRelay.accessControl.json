@@ -1,0 +1,29 @@
+{
+  "body": {
+    "action": "replace",
+    "deviceAccess": null,
+    "deviceList": [],
+    "func": "config.speedfusionConnectRelay.accessControl",
+    "hash": "REDACTED",
+    "networkAccess": {
+      "block": "private"
+    }
+  },
+  "func": "config.speedfusionConnectRelay.accessControl",
+  "method": "POST",
+  "page": "mode=config&option=sfcloud_home_server",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {},
+  "response": {
+    "hash": "REDACTED",
+    "response": {
+      "deviceAccess": "",
+      "deviceList": [],
+      "networkAccess": {
+        "block": "private"
+      }
+    },
+    "stat": "ok"
+  },
+  "status": 200
+}

@@ -1,0 +1,102 @@
+{
+  "body": null,
+  "func": "config.lan.profile",
+  "method": "GET",
+  "page": "mode=config&option=sfcloud_location",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {
+    "func": "config.lan.profile",
+    "lite": "yes"
+  },
+  "response": {
+    "response": {
+      "0": {
+        "dhcp": {
+          "enable": true,
+          "logging": true,
+          "mode": "server",
+          "relay": {
+            "host": [],
+            "option82": false
+          },
+          "server": {
+            "dns": {
+              "auto": true
+            },
+            "ipRange": {
+              "end": "192.168.50.250",
+              "mask": 24,
+              "start": "192.168.50.10"
+            },
+            "leaseTime": 86400,
+            "option": [],
+            "reservation": [
+              {
+                "ip": "192.168.50.2",
+                "mac": "02:00:00:00:00:01",
+                "name": "client-1"
+              },
+              {
+                "ip": "192.168.50.10",
+                "mac": "02:00:00:00:00:02",
+                "name": "client-2"
+              },
+              {
+                "ip": "192.168.50.11",
+                "mac": "02:00:00:00:00:03",
+                "name": "client-3"
+              },
+              {
+                "ip": "192.168.50.12",
+                "mac": "02:00:00:00:00:04",
+                "name": "client-4"
+              },
+              {
+                "ip": "192.168.50.13",
+                "mac": "02:00:00:00:00:05",
+                "name": "client-5"
+              },
+              {
+                "ip": "192.168.50.14",
+                "mac": "02:00:00:00:00:06",
+                "name": "client-6"
+              },
+              {
+                "ip": "192.168.50.15",
+                "mac": "02:00:00:00:00:07",
+                "name": "client-7"
+              },
+              {
+                "ip": "192.168.50.16",
+                "mac": "02:00:00:00:00:08",
+                "name": "client-8"
+              },
+              {
+                "ip": "192.168.50.67",
+                "mac": "02:00:00:00:00:09",
+                "name": "client-9"
+              }
+            ]
+          }
+        },
+        "dropIn": {
+          "enable": false,
+          "support": true
+        },
+        "interVlan": true,
+        "name": "",
+        "network": [
+          {
+            "ip": "192.168.50.1",
+            "mask": 24
+          }
+        ]
+      },
+      "order": [
+        0
+      ]
+    },
+    "stat": "ok"
+  },
+  "status": 200
+}

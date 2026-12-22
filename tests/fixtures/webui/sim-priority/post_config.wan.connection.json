@@ -1,0 +1,85 @@
+{
+  "request_body_excerpt": {
+    "func": "config.wan.connection",
+    "action": "update",
+    "list": [
+      {
+        "id": 2,
+        "cellular": {
+          "scheme": {
+            "type": "custom",
+            "detail": {
+              "1": {
+                "enable": true,
+                "priority": 2
+              },
+              "2": {
+                "enable": true,
+                "priority": 3
+              },
+              "order": [
+                "1",
+                "2",
+                "remoteSim",
+                "fusionSim",
+                "speedfusionConnect5gLte"
+              ],
+              "remoteSim": {
+                "enable": false,
+                "priority": 1
+              },
+              "fusionSim": {
+                "enable": false,
+                "priority": 1
+              },
+              "speedfusionConnect5gLte": {
+                "enable": true,
+                "priority": 1
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "saved_scheme": {
+    "type": "custom",
+    "detail": {
+      "order": [
+        "1",
+        "2",
+        "remoteSim",
+        "fusionSim",
+        "speedfusionConnect5gLte",
+        "eSim1",
+        "eSim2"
+      ],
+      "1": {
+        "enable": true,
+        "priority": 2
+      },
+      "2": {
+        "enable": true,
+        "priority": 3
+      },
+      "remoteSim": {
+        "enable": false
+      },
+      "fusionSim": {
+        "enable": false
+      },
+      "speedfusionConnect5gLte": {
+        "enable": true,
+        "priority": 1
+      },
+      "eSim1": {
+        "enable": true,
+        "priority": 3
+      },
+      "eSim2": {
+        "enable": true,
+        "priority": 3
+      }
+    }
+  }
+}

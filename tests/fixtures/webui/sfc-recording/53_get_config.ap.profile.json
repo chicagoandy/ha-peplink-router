@@ -1,0 +1,287 @@
+{
+  "body": null,
+  "func": "config.ap.profile",
+  "method": "GET",
+  "page": "mode=config&option=sfcloud_ssid",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {
+    "func": "config.ap.profile"
+  },
+  "response": {
+    "response": {
+      "1": {
+        "bgscan": false,
+        "country": 840,
+        "manageHealthCheck": {
+          "enable": false,
+          "value": ""
+        },
+        "name": "Default",
+        "preferredFrequency": "5 GHz",
+        "radio": [
+          {
+            "beacon": {
+              "interval": 100,
+              "rate": 1000
+            },
+            "channel": 1,
+            "channelWidth": "20 MHz",
+            "dtim": 1,
+            "maxClient": 0,
+            "power": "max",
+            "powerBoost": false,
+            "rssi": 0,
+            "rssiThresholdDisconnect": false
+          },
+          {
+            "beacon": {
+              "interval": 100
+            },
+            "channel": 149,
+            "channelWidth": "40 MHz",
+            "maxClient": 0,
+            "power": "max",
+            "powerBoost": false,
+            "rssi": 0,
+            "rssiThresholdDisconnect": false
+          }
+        ],
+        "rts": 0,
+        "ssid": {
+          "2400MHz": [
+            {
+              "id": 1,
+              "name": "ssid-3"
+            }
+          ],
+          "5000MHz": [
+            {
+              "id": 1,
+              "name": "ssid-3"
+            }
+          ]
+        },
+        "time": {
+          "server": ""
+        },
+        "usedBy": [
+          {
+            "serialNumber": "serialnumber-2"
+          }
+        ],
+        "vlan": 0,
+        "webAdmin": {
+          "accessProtocol": {
+            "https": {
+              "port": 443
+            }
+          },
+          "enable": true,
+          "password": "REDACTED",
+          "redirection": true,
+          "username": "REDACTED"
+        }
+      },
+      "order": [
+        1
+      ],
+      "reference": {
+        "_apVersion": 3,
+        "beaconRate": {
+          "2400MHz": [
+            1000,
+            2000,
+            5500,
+            6000,
+            11000,
+            12000,
+            24000
+          ],
+          "5000MHz": [
+            6000,
+            12000,
+            24000
+          ]
+        },
+        "country": [
+          32,
+          36,
+          40,
+          48,
+          56,
+          68,
+          76,
+          100,
+          124,
+          144,
+          152,
+          156,
+          158,
+          170,
+          196,
+          203,
+          208,
+          222,
+          233,
+          246,
+          250,
+          276,
+          300,
+          320,
+          344,
+          348,
+          352,
+          356,
+          360,
+          372,
+          376,
+          380,
+          392,
+          400,
+          404,
+          410,
+          414,
+          422,
+          428,
+          438,
+          440,
+          442,
+          458,
+          470,
+          484,
+          528,
+          554,
+          578,
+          591,
+          604,
+          608,
+          616,
+          620,
+          630,
+          634,
+          642,
+          643,
+          682,
+          702,
+          703,
+          704,
+          705,
+          710,
+          724,
+          752,
+          756,
+          764,
+          780,
+          784,
+          788,
+          792,
+          804,
+          818,
+          826,
+          840,
+          858,
+          891
+        ],
+        "dfs": [
+          32,
+          36,
+          40,
+          48,
+          56,
+          68,
+          76,
+          100,
+          124,
+          144,
+          152,
+          156,
+          158,
+          170,
+          196,
+          203,
+          208,
+          222,
+          233,
+          246,
+          250,
+          276,
+          300,
+          320,
+          344,
+          348,
+          352,
+          356,
+          360,
+          372,
+          376,
+          380,
+          400,
+          404,
+          410,
+          414,
+          422,
+          428,
+          438,
+          440,
+          442,
+          458,
+          470,
+          484,
+          528,
+          554,
+          578,
+          591,
+          604,
+          608,
+          616,
+          620,
+          630,
+          634,
+          642,
+          643,
+          682,
+          702,
+          703,
+          704,
+          705,
+          710,
+          724,
+          752,
+          756,
+          764,
+          780,
+          784,
+          788,
+          792,
+          804,
+          818,
+          826,
+          840,
+          858,
+          891
+        ],
+        "radio": [
+          [
+            "ng"
+          ],
+          [
+            "na",
+            "ac"
+          ]
+        ],
+        "ssid": {
+          "1": {
+            "enable": true,
+            "name": "ssid-3"
+          },
+          "order": [
+            1
+          ]
+        },
+        "wwan": true
+      }
+    },
+    "stat": "ok"
+  },
+  "status": 200
+}

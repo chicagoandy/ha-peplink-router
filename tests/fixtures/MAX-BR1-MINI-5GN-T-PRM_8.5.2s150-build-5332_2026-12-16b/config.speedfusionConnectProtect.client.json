@@ -1,0 +1,104 @@
+{
+  "response": {
+    "client": [],
+    "reference": {
+      "saas": {
+        "DPBX": {
+          "name": "Dropbox"
+        },
+        "EXCH": {
+          "name": "Exchange Online"
+        },
+        "EXGV": {
+          "name": "Exchange Online for Government"
+        },
+        "FCTM": {
+          "name": "FaceTime"
+        },
+        "GSUI": {
+          "name": "Google Workspace"
+        },
+        "INCT": {
+          "name": "InControl"
+        },
+        "LIFE": {
+          "name": "Lifesize"
+        },
+        "MEET": {
+          "name": "Google Meet"
+        },
+        "MSGV": {
+          "name": "Microsoft Services for Government"
+        },
+        "MSOF": {
+          "name": "Microsoft Services"
+        },
+        "OFFC": {
+          "name": "Microsoft Office 365"
+        },
+        "OFGV": {
+          "name": "Microsoft Office 365 for Government"
+        },
+        "RMAS": {
+          "name": "Peplink Remote Assistance"
+        },
+        "SCRM": {
+          "name": "Salesforce"
+        },
+        "SFCO": {
+          "name": "SpeedFusion Connect"
+        },
+        "SHGV": {
+          "name": "SharePoint and OneDrive for Government"
+        },
+        "SHPT": {
+          "name": "SharePoint and OneDrive"
+        },
+        "SKGV": {
+          "name": "Microsoft Teams for Government"
+        },
+        "SKYP": {
+          "name": "Microsoft Teams"
+        },
+        "WEBX": {
+          "name": "WebEx"
+        },
+        "ZOGV": {
+          "name": "Zoom for Government"
+        },
+        "ZOOM": {
+          "name": "Zoom"
+        },
+        "ZSCA": {
+          "name": "Zscaler"
+        },
+        "order": [
+          "GSUI",
+          "MEET",
+          "ZOOM",
+          "ZOGV",
+          "LIFE",
+          "SCRM",
+          "WEBX",
+          "DPBX",
+          "ZSCA",
+          "FCTM",
+          "MSOF",
+          "OFFC",
+          "EXCH",
+          "SHPT",
+          "SKYP",
+          "MSGV",
+          "OFGV",
+          "EXGV",
+          "SHGV",
+          "SKGV",
+          "INCT",
+          "SFCO",
+          "RMAS"
+        ]
+      }
+    }
+  },
+  "stat": "ok"
+}

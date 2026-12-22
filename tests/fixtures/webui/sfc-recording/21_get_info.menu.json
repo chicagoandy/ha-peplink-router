@@ -1,0 +1,582 @@
+{
+  "body": null,
+  "func": "info.menu",
+  "method": "GET",
+  "page": "mode=config&option=sfcloud",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {
+    "func": "info.menu",
+    "hash": "REDACTED"
+  },
+  "response": {
+    "hash": "REDACTED",
+    "response": {
+      "category": {
+        "ap": {
+          "text": "AP"
+        },
+        "main": {
+          "text": "Dashboard"
+        },
+        "order": [
+          "main",
+          "sfcloud",
+          "wireless",
+          "wireless_advanced",
+          "ap",
+          "system",
+          "status"
+        ],
+        "sfcloud": {
+          "text": "SF Connect"
+        },
+        "status": {
+          "text": "Status"
+        },
+        "system": {
+          "text": "System"
+        },
+        "wireless": {
+          "text": "Network"
+        },
+        "wireless_advanced": {
+          "text": "Advanced"
+        }
+      },
+      "menuItem": [
+        {
+          "category": "main",
+          "option": "main",
+          "text": "General"
+        },
+        {
+          "category": "main",
+          "hidden": true,
+          "option": "extapmain",
+          "text": "AP Controller"
+        },
+        {
+          "category": "sfcloud",
+          "option": "sfcloud"
+        },
+        {
+          "category": "sfcloud",
+          "iconClassName": "icon-sfcloud_home_sharing",
+          "option": "sfcloud_home_server",
+          "text": "Relay Mode"
+        },
+        {
+          "category": "sfcloud",
+          "hidden": true,
+          "iconClassName": "icon-sfcloud_getkey",
+          "option": "sfcloud_getkey",
+          "text": "Cloud Activation"
+        },
+        {
+          "category": "sfcloud",
+          "iconClassName": "icon-sfcloud_location",
+          "option": "sfcloud_location",
+          "text": "SF Connect Location"
+        },
+        {
+          "category": "sfcloud",
+          "option": "sfcloud",
+          "text": "Traffic Priority"
+        },
+        {
+          "category": "sfcloud",
+          "iconClassName": "icon-sfcloud_client",
+          "option": "sfcloud_client",
+          "text": "Connect Clients"
+        },
+        {
+          "category": "sfcloud",
+          "iconClassName": "icon-sfcloud_ssid",
+          "option": "sfcloud_ssid",
+          "text": "Link Wi-Fi"
+        },
+        {
+          "category": "sfcloud",
+          "iconClassName": "icon-sfcloud_saas",
+          "option": "sfcloud_saas",
+          "text": "Link SaaS"
+        },
+        {
+          "category": "wireless",
+          "text": "LAN"
+        },
+        {
+          "category": "wireless",
+          "level": 1,
+          "option": "lan",
+          "text": "Network Settings"
+        },
+        {
+          "category": "wireless",
+          "level": 1,
+          "option": "port",
+          "text": "Port Settings"
+        },
+        {
+          "category": "wireless",
+          "level": 1,
+          "option": "portal",
+          "text": "Captive Portal"
+        },
+        {
+          "category": "wireless",
+          "option": "wwan",
+          "text": "WAN"
+        },
+        {
+          "category": "wireless_advanced",
+          "text": "Advanced"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "pepvpn",
+          "text": "SpeedFusion VPN",
+          "vrf": true
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "ipsec",
+          "text": "IPsec VPN"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "gre_tunnel",
+          "text": "GRE Tunnel"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "openvpn",
+          "text": "OpenVPN"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "outpolicy",
+          "text": "Outbound Policy"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "inservice",
+          "text": "Port Forwarding"
+        },
+        {
+          "category": "wireless_advanced",
+          "option": "natmap",
+          "text": "NAT Mappings"
+        },
+        {
+          "category": "wireless_advanced",
+          "text": "QoS"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "eqosgroup",
+          "text": "User Groups"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "eqosbandwidth",
+          "text": "Bandwidth Control"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "eqosqueue",
+          "text": "Application Queue"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "eqospriority",
+          "text": "Application"
+        },
+        {
+          "category": "wireless_advanced",
+          "text": "Firewall"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "firewall",
+          "text": "Access Rules"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "imp2pblk",
+          "text": "Content Blocking"
+        },
+        {
+          "category": "wireless_advanced",
+          "text": "Routing Protocols"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "ospf",
+          "text": "OSPF & RIPv2"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "bgp",
+          "text": "BGP"
+        },
+        {
+          "category": "wireless_advanced",
+          "option": "pptp",
+          "text": "Remote User Access"
+        },
+        {
+          "category": "wireless_advanced",
+          "text": "Misc. Settings"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "ha",
+          "text": "High Availability"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "radius",
+          "text": "RADIUS Server"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "portauth",
+          "text": "802.1X Authentication"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "x509",
+          "text": "Certificate Manager"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "outremap",
+          "text": "Service Forwarding"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "global",
+          "text": "Service Passthrough"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "gpsforward",
+          "text": "GPS Forwarding"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "gpsreceive",
+          "text": "GPS Receiver"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "gpio",
+          "text": "GPIO"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "grouped_network",
+          "text": "Grouped Networks"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "remote_sim",
+          "text": "RemoteSIM Management"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "simtool",
+          "text": "SIM Toolkit"
+        },
+        {
+          "category": "wireless_advanced",
+          "level": 1,
+          "option": "udprelay",
+          "text": "UDP Relay"
+        },
+        {
+          "category": "ap",
+          "text": "AP"
+        },
+        {
+          "category": "ap",
+          "level": 1,
+          "option": "extapnetwork",
+          "text": "Wireless SSID"
+        },
+        {
+          "category": "ap",
+          "level": 1,
+          "option": "mesh",
+          "text": "Wireless Mesh"
+        },
+        {
+          "category": "ap",
+          "level": 1,
+          "option": "extapconfig",
+          "text": "Settings"
+        },
+        {
+          "category": "ap",
+          "text": "Status"
+        },
+        {
+          "category": "ap",
+          "level": 1,
+          "option": "extap_ap",
+          "text": "Access Point"
+        },
+        {
+          "category": "ap",
+          "level": 1,
+          "option": "extap_ssid",
+          "text": "Wireless SSID"
+        },
+        {
+          "category": "ap",
+          "level": 1,
+          "option": "extap_client",
+          "text": "Wireless Client"
+        },
+        {
+          "category": "ap",
+          "level": 1,
+          "option": "extap_wifilink",
+          "text": "Mesh / WDS"
+        },
+        {
+          "category": "ap",
+          "level": 1,
+          "option": "extap_nearby_device",
+          "text": "Nearby Device"
+        },
+        {
+          "category": "ap",
+          "level": 1,
+          "option": "extap_log",
+          "text": "Event Log"
+        },
+        {
+          "category": "system",
+          "text": "System"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "admin",
+          "text": "Admin Security"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "firmware",
+          "text": "Firmware"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "time_settings",
+          "text": "Time"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "schedule_map",
+          "text": "Schedule"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "email_notification",
+          "text": "Email Notification"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "eventlog",
+          "text": "Event Log"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "snmp",
+          "text": "SNMP"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "smscontrol",
+          "text": "SMS Control"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "incontrol",
+          "text": "InControl"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "config",
+          "text": "Configuration"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "addons",
+          "text": "Feature Add-ons"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "reboot",
+          "text": "Reboot"
+        },
+        {
+          "category": "system",
+          "text": "Tools"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "ping",
+          "text": "Ping"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "traceroute",
+          "text": "Traceroute"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "wol",
+          "text": "Wake-on-LAN"
+        },
+        {
+          "category": "system",
+          "level": 1,
+          "option": "wan_analysis",
+          "text": "WAN Analysis"
+        },
+        {
+          "category": "status",
+          "text": "Status"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "sysinfo",
+          "text": "Device"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "session",
+          "text": "Active Sessions"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "clientlist",
+          "text": "Client List"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "ospfstatus",
+          "text": "OSPF & RIPv2"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "bgpstatus",
+          "text": "BGP"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "pepvpnstatus",
+          "text": "SpeedFusion VPN",
+          "vrf": true
+        },
+        {
+          "category": "status",
+          "hidden": true,
+          "level": 1,
+          "option": "ipsecstatus",
+          "text": "IPsec VPN"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "eventlogstatus",
+          "text": "Event Log"
+        },
+        {
+          "category": "status",
+          "option": "link_quality_chart",
+          "text": "WAN Quality"
+        },
+        {
+          "category": "status",
+          "text": "Usage Reports"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "realtimeusage",
+          "text": "Real-Time"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "hourlyusage",
+          "text": "Hourly"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "dailyusage",
+          "text": "Daily"
+        },
+        {
+          "category": "status",
+          "level": 1,
+          "option": "monthlyusage",
+          "text": "Monthly"
+        }
+      ]
+    },
+    "stat": "ok"
+  },
+  "status": 200
+}

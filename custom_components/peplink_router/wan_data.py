@@ -14,6 +14,11 @@ from __future__ import annotations
 
 from typing import Any
 
+try:
+    from . import sims as sims_util
+except ImportError:  # tests load the module top-level
+    import sims as sims_util
+
 CELLULAR_TYPES = ("cellular", "gobi")
 WIFI_TYPES = ("wifi", "wireless")
 
@@ -82,15 +87,15 @@ def band_names(conn: dict[str, Any]) -> list[str]:
 
 
 def active_sim(conn: dict[str, Any]) -> str | None:
-    """Which SIM is carrying data: 'SIM 1', 'SIM 2', 'eSIM', 'SpeedFusion Connect 5G/LTE', ..."""
+    """Which SIM is carrying data, by the web admin's names: 'SIM A', 'SIM B', 'Peplink eSIM', ..."""
     cell = cellular(conn)
     sims = cell.get("sim") or {}
     for sim_id in sims.get("order") or [k for k in sims if k != "order"]:
         sim = sims.get(str(sim_id)) or {}
         if sim.get("active"):
-            return f"SIM {sim_id}" if str(sim_id).isdigit() else str(sim_id)
+            return sims_util.label(str(sim_id))
     if (cell.get("speedfusionConnect5gLte") or {}).get("active"):
-        return "SpeedFusion Connect 5G/LTE"
+        return sims_util.label("speedfusionConnect5gLte")
     if (cell.get("remoteSim") or {}).get("active"):
         return "RemoteSIM"
     return None

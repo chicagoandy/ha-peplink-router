@@ -1,0 +1,51 @@
+{
+  "notice": {
+    "status": "beta"
+  },
+  "response": {
+    "peer": [
+      {
+        "allowPepvpnTest": true,
+        "bandwidthLimit": {
+          "download": {
+            "unit": "kbps",
+            "value": 200000
+          },
+          "upload": {
+            "unit": "kbps",
+            "value": 200000
+          }
+        },
+        "dataUseTcp": false,
+        "latencyDiffCutoff": 500,
+        "name": "SFC-ATL-023",
+        "peerId": "60000-1",
+        "pepvpnTest": {
+          "maxDuration": 3600
+        },
+        "profileId": 60000,
+        "serialNumber": "serialnumber-1",
+        "status": "CONNECTED",
+        "type": "SFC Client",
+        "username": "REDACTED"
+      }
+    ],
+    "profile": {
+      "60000": {
+        "master": true,
+        "name": "SFC-ATL",
+        "peerCount": 1,
+        "speedfusionConnectProtect": true,
+        "status": "CONNECTED",
+        "type": "SFC Client",
+        "userCount": 1,
+        "userShared": false
+      },
+      "order": [
+        60000
+      ],
+      "siteId": "REDACTED"
+    }
+  },
+  "stat": "ok"
+}

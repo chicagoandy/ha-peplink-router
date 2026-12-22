@@ -1,0 +1,595 @@
+{
+  "body": null,
+  "func": "config.speedfusionConnectProtect.profile",
+  "method": "GET",
+  "page": "mode=config&option=sfcloud_location",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {
+    "func": "config.speedfusionConnectProtect.profile",
+    "hash": "REDACTED",
+    "reference": "yes",
+    "webui": "yes"
+  },
+  "response": {
+    "hash": "REDACTED",
+    "response": {
+      "60000": {
+        "authentication": {
+          "detail": [
+            {
+              "psk": "",
+              "remoteId": ""
+            }
+          ],
+          "type": "psk"
+        },
+        "checkPoint": false,
+        "cityCode": "ATL",
+        "enable": true,
+        "name": "SFC-ATL",
+        "trafficDistribution": {
+          "detail": {
+            "congestionLatency": 100,
+            "detectPacketLoss": true,
+            "handleBufferbloat": true,
+            "optimizeTcpAck": true
+          },
+          "mode": "dynamic_wrr"
+        },
+        "tunnel": {
+          "chain": [
+            60000,
+            60002
+          ],
+          "id": 1
+        },
+        "wan": {
+          "1": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "2": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "3": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "4": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "5": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "order": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      },
+      "60001": {
+        "authentication": {
+          "detail": [
+            {
+              "psk": "",
+              "remoteId": ""
+            }
+          ],
+          "type": "psk"
+        },
+        "checkPoint": false,
+        "cityCode": "NYC",
+        "enable": true,
+        "name": "SFC-NYC",
+        "trafficDistribution": {
+          "detail": {
+            "congestionLatency": 100,
+            "detectPacketLoss": true,
+            "handleBufferbloat": true,
+            "optimizeTcpAck": true
+          },
+          "mode": "dynamic_wrr"
+        },
+        "wan": {
+          "1": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "2": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "3": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "4": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "5": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "order": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      },
+      "60002": {
+        "authentication": {
+          "detail": [
+            {
+              "psk": "",
+              "remoteId": ""
+            }
+          ],
+          "type": "psk"
+        },
+        "checkPoint": false,
+        "cityCode": "ATL",
+        "enable": false,
+        "name": "SFC-ATL",
+        "trafficDistribution": {
+          "detail": {
+            "congestionLatency": 100,
+            "detectPacketLoss": true,
+            "handleBufferbloat": true,
+            "optimizeTcpAck": true
+          },
+          "mode": "dynamic_wrr"
+        },
+        "tunnel": {
+          "id": 2,
+          "name": "tester"
+        },
+        "wan": {
+          "1": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "2": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "3": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "4": {
+            "direction": [
+              "up",
+              "down"
+            ],
+            "priority": 1
+          },
+          "5": {
+            "direction": [
+              "up",
+              "down"
+            ]
+          },
+          "order": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      },
+      "order": [
+        60000,
+        60001,
+        60002
+      ],
+      "reference": {
+        "compatibility": {
+          "60002": {
+            "bonjourForwarding": [
+              "subtunnel"
+            ],
+            "ldns": [
+              "subtunnel"
+            ],
+            "outboundPolicyDestination": [
+              "subtunnel"
+            ],
+            "sendAllTrafficTo": [
+              "subtunnel"
+            ]
+          },
+          "order": [
+            60002
+          ]
+        },
+        "location": [
+          {
+            "cityCode": "sfh",
+            "name": "[Relay Sharing]",
+            "sfh": true
+          },
+          {
+            "checkPoint": false,
+            "city": "",
+            "cityCode": "auto",
+            "country": "",
+            "custom": false,
+            "name": "Automatic"
+          },
+          {
+            "checkPoint": false,
+            "city": "Melbourne",
+            "cityCode": "MEL",
+            "country": "Australia, Melbourne",
+            "custom": false,
+            "name": "Australia, Melbourne (MEL)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Sydney",
+            "cityCode": "SYD",
+            "country": "Australia, Sydney",
+            "custom": false,
+            "name": "Australia, Sydney (SYD)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Sao Paulo",
+            "cityCode": "SAO",
+            "country": "Brazil, Sao Paulo",
+            "custom": false,
+            "name": "Brazil, Sao Paulo (SAO)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Montreal",
+            "cityCode": "YMQ",
+            "country": "Canada, Montreal",
+            "custom": false,
+            "name": "Canada, Montreal (YMQ)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Toronto",
+            "cityCode": "YTO",
+            "country": "Canada, Toronto",
+            "custom": false,
+            "name": "Canada, Toronto (YTO)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Vancouver",
+            "cityCode": "YVR",
+            "country": "Canada, Vancouver",
+            "custom": false,
+            "name": "Canada, Vancouver (YVR)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Santiago",
+            "cityCode": "SCL",
+            "country": "Chile, Santiago",
+            "custom": false,
+            "name": "Chile, Santiago (SCL)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Helsinki",
+            "cityCode": "HEL",
+            "country": "Finland, Helsinki",
+            "custom": false,
+            "name": "Finland, Helsinki (HEL)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Paris",
+            "cityCode": "PAR",
+            "country": "France, Paris",
+            "custom": false,
+            "name": "France, Paris (PAR)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Frankfurt",
+            "cityCode": "FRA",
+            "country": "Germany, Frankfurt",
+            "custom": false,
+            "name": "Germany, Frankfurt (FRA)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Hong Kong",
+            "cityCode": "HKG",
+            "country": "Hong Kong",
+            "custom": false,
+            "name": "Hong Kong (HKG)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Bangalore",
+            "cityCode": "BLR",
+            "country": "India, Bangalore",
+            "custom": false,
+            "name": "India, Bangalore (BLR)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Tel Aviv",
+            "cityCode": "TLV",
+            "country": "Israel, Tel Aviv",
+            "custom": false,
+            "name": "Israel, Tel Aviv (TLV)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Milan",
+            "cityCode": "MIL",
+            "country": "Italy, Milan",
+            "custom": false,
+            "name": "Italy, Milan (MIL)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Osaka",
+            "cityCode": "OSA",
+            "country": "Japan, Osaka",
+            "custom": false,
+            "name": "Japan, Osaka (OSA)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Tokyo",
+            "cityCode": "TYO",
+            "country": "Japan, Tokyo",
+            "custom": false,
+            "name": "Japan, Tokyo (TYO)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Mexico City",
+            "cityCode": "MEX",
+            "country": "Mexico, Mexico City",
+            "custom": false,
+            "name": "Mexico, Mexico City (MEX)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Amsterdam",
+            "cityCode": "AMS",
+            "country": "Netherlands, Amsterdam",
+            "custom": false,
+            "name": "Netherlands, Amsterdam (AMS)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Invercargill",
+            "cityCode": "IVC",
+            "country": "New Zealand, Invercargill",
+            "custom": false,
+            "name": "New Zealand, Invercargill (IVC)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Oslo",
+            "cityCode": "OSL",
+            "country": "Norway, Oslo",
+            "custom": false,
+            "name": "Norway, Oslo (OSL)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Warsaw",
+            "cityCode": "WAW",
+            "country": "Poland, Warsaw",
+            "custom": false,
+            "name": "Poland, Warsaw (WAW)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Singapore",
+            "cityCode": "SIN",
+            "country": "Singapore",
+            "custom": false,
+            "name": "Singapore (SIN)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Johannesburg",
+            "cityCode": "JNB",
+            "country": "South Africa, Johannesburg",
+            "custom": false,
+            "name": "South Africa, Johannesburg (JNB)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Seoul",
+            "cityCode": "SEL",
+            "country": "South Korea, Seoul",
+            "custom": false,
+            "name": "South Korea, Seoul (SEL)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Madrid",
+            "cityCode": "MAD",
+            "country": "Spain, Madrid",
+            "custom": false,
+            "name": "Spain, Madrid (MAD)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Stockholm",
+            "cityCode": "SMP",
+            "country": "Sweden, Stockholm",
+            "custom": false,
+            "name": "Sweden, Stockholm (SMP)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Zurich",
+            "cityCode": "ZRH",
+            "country": "Switzerland, Zurich",
+            "custom": false,
+            "name": "Switzerland, Zurich (ZRH)"
+          },
+          {
+            "checkPoint": false,
+            "city": "London",
+            "cityCode": "LON",
+            "country": "United Kingdom, London",
+            "custom": false,
+            "name": "United Kingdom, London (LON)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Ashburn",
+            "cityCode": "IAD",
+            "country": "United States, Ashburn",
+            "custom": false,
+            "name": "United States, Ashburn (IAD)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Atlanta",
+            "cityCode": "ATL",
+            "country": "United States, Atlanta",
+            "custom": false,
+            "name": "United States, Atlanta (ATL)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Chicago",
+            "cityCode": "CHI",
+            "country": "United States, Chicago",
+            "custom": false,
+            "name": "United States, Chicago (CHI)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Dallas",
+            "cityCode": "DFW",
+            "country": "United States, Dallas",
+            "custom": false,
+            "name": "United States, Dallas (DFW)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Kansas City",
+            "cityCode": "MKC",
+            "country": "United States, Kansas City",
+            "custom": false,
+            "name": "United States, Kansas City (MKC)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Los Angeles",
+            "cityCode": "LAX",
+            "country": "United States, Los Angeles",
+            "custom": false,
+            "name": "United States, Los Angeles (LAX)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Miami",
+            "cityCode": "MIA",
+            "country": "United States, Miami",
+            "custom": false,
+            "name": "United States, Miami (MIA)"
+          },
+          {
+            "checkPoint": false,
+            "city": "New York",
+            "cityCode": "NYC",
+            "country": "United States, New York",
+            "custom": false,
+            "name": "United States, New York (NYC)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Phoenix",
+            "cityCode": "PHX",
+            "country": "United States, Phoenix",
+            "custom": false,
+            "name": "United States, Phoenix (PHX)"
+          },
+          {
+            "checkPoint": false,
+            "city": "San Francisco",
+            "cityCode": "SFO",
+            "country": "United States, San Francisco",
+            "custom": false,
+            "name": "United States, San Francisco (SFO)"
+          },
+          {
+            "checkPoint": false,
+            "city": "San Jose",
+            "cityCode": "SJC",
+            "country": "United States, San Jose",
+            "custom": false,
+            "name": "United States, San Jose (SJC)"
+          },
+          {
+            "checkPoint": false,
+            "city": "Seattle",
+            "cityCode": "SEA",
+            "country": "United States, Seattle",
+            "custom": false,
+            "name": "United States, Seattle (SEA)"
+          }
+        ]
+      }
+    },
+    "stat": "ok"
+  },
+  "status": 200
+}

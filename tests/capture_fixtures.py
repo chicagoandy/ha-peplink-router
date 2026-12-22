@@ -8,8 +8,9 @@ Run this on any computer on the router's LAN. It needs only Python 3.9+
 
 You are prompted for the password (or set PEPLINK_PASSWORD). The script logs
 in, makes read-only GET requests for every endpoint the integration uses or
-will use, logs out, and writes one JSON file per request to
-tests/fixtures/<model>_<firmware>/ plus a .zip of that folder.
+will use, plus the POST-only reads in READ_POSTS (each sent with a body that,
+per Peplink's API docs, only reads), logs out, and writes one JSON file per
+request to tests/fixtures/<model>_<firmware>/ plus a .zip of that folder.
 
 Nothing is changed on the router. Identifying values are replaced before
 anything is written: IMEI/IMSI/ICCID/MEID/ESN, serial numbers, MAC addresses,
@@ -48,17 +49,44 @@ ENDPOINTS: list[tuple[str, str]] = [
     ("info.firmware", "/api/info.firmware"),
     ("config.wan.connection", "/api/config.wan.connection"),
     ("cmd.ap", "/api/cmd.ap"),
+    ("status.client.detail", "/api/status.client?infoType=signalStrength"),
+    ("status.pepvpn", "/api/status.pepvpn?infoType=profile%20peer"),
+    ("status.pepvpn.lite", "/api/status.pepvpn?infoType=profile%20peer&lite=yes"),
+    # SpeedFusion Connect: per-client and per-SSID exit node (documented, 8.3.0+)
+    ("config.speedfusionConnectProtect", "/api/config.speedfusionConnectProtect"),
+    # The integration's routing reads: one list per call, as the web admin reads them.
+    ("config.speedfusionConnectProtect.client", "/api/config.speedfusionConnectProtect?infoType=client"),
+    ("config.speedfusionConnectProtect.accessPoint", "/api/config.speedfusionConnectProtect?infoType=accessPoint"),
+    ("config.speedfusionConnectProtect.saas", "/api/config.speedfusionConnectProtect?infoType=saas"),
+    ("config.ssid.profile", "/api/config.ssid.profile"),
+    ("status.client.full", "/api/status.client?outputWeight=full"),
     ("cgi.status.system.info",
      "/cgi-bin/MANGA/api.cgi?func=status.system.info"
      "&infoType=device%20systemTime"),
     ("cgi.status.traffic", "/cgi-bin/MANGA/api.cgi?func=status.traffic"),
     ("cgi.info.location", "/cgi-bin/MANGA/api.cgi?func=info.location"),
+    # Undocumented, as the web admin's SFC pages call it (traced in the
+    # browser): configured SFC locations and, with reference=yes, the list
+    # of available ones. Read only.
+    ("cgi.config.speedfusionConnectProtect.profile",
+     "/cgi-bin/MANGA/api.cgi?reference=yes&webui=yes"
+     "&func=config.speedfusionConnectProtect.profile&hash=true"),
+]
+
+# Endpoints that exist only as POST, with a body that reads without changing
+# anything. config.gpio (fw 8.1.1+, beta): an empty list returns the current
+# GPIO config, and reference=true adds the types and modes each pin supports.
+READ_POSTS: list[tuple[str, str, dict]] = [
+    ("config.gpio", "/api/config.gpio", {"list": [], "reference": True}),
 ]
 
 # Keys whose values are always replaced (compared case-insensitively).
 SECRET_KEYS = {
     "password", "username", "psk", "passphrase", "secret", "key", "token",
     "accesstoken", "clientsecret", "apn_password", "wpakey", "sharedkey",
+    "remoteid", "remotecertificate", "host", "siteid",
+    # SFC relay: the sharing code lets other devices use this router's WAN.
+    "code", "sharecode", "sharingcode", "relaycode", "relaysharingcode", "hash",
 }
 ID_KEYS = {
     "imei", "imsi", "iccid", "esn", "mtn", "serialnumber", "serial_number",
@@ -67,7 +95,7 @@ ID_KEYS = {
     "ssid", "essid", "dialnumber", "phonenumber", "eid", "simpin",
 }
 COORD_KEYS = {"latitude": 40.0, "longitude": -75.0, "altitude": 100.0}
-CLIENT_NAME_PARENTS = {"list", "client"}  # "name" inside client lists
+CLIENT_NAME_PARENTS = {"list", "client", "reservation"}  # "name" of clients, DHCP reservations
 
 MAC_RE = re.compile(r"^[0-9A-Fa-f]{2}([:-][0-9A-Fa-f]{2}){5}$")
 
@@ -103,6 +131,9 @@ class Redactor:
             return COORD_KEYS[k]
         if k in SECRET_KEYS:
             return "REDACTED"
+        # Any *ssid field (referenceSsid, ...) is a network name like ssid.
+        if k.endswith("ssid") and k != "bssid":
+            return self._placeholder("ssid", value)
         if k in ID_KEYS or (isinstance(value, str) and MAC_RE.match(value)):
             kind = "mac" if isinstance(value, str) and MAC_RE.match(value) else k
             return self._placeholder(kind, value)
@@ -178,9 +209,9 @@ def main() -> int:
     redactor = Redactor()
     results: dict[str, object] = {}
     try:
-        for name, path in ENDPOINTS:
+        for name, path, body in [(n, p, None) for n, p in ENDPOINTS] + READ_POSTS:
             try:
-                results[name] = request(path)
+                results[name] = request(path, body)
                 stat = results[name].get("stat") if isinstance(results[name], dict) else "?"
                 print(f"  {name:36} {stat}")
             except Exception as err:  # keep going; record the failure
@@ -209,7 +240,7 @@ def main() -> int:
             if isinstance(text, str) and len(text) >= 3:
                 cleaned = json.loads(json.dumps(cleaned).replace(text, placeholder))
     for name, clean in cleaned.items():
-        (folder / f"{name}.json").write_text(json.dumps(clean, indent=2, sort_keys=True) + "\n")
+        (folder / f"{name}.json").write_text(json.dumps(clean, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     archive = shutil.make_archive(str(folder), "zip", folder)
     print(f"\nWrote {len(results)} files to {folder}")

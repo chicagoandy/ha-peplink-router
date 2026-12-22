@@ -1,0 +1,14 @@
+{
+  "body": null,
+  "func": "status.speedfusionConnectRelay.incomingDevice",
+  "method": "GET",
+  "page": "mode=config&option=sfcloud_home_server",
+  "path": "/cgi-bin/MANGA/api.cgi",
+  "query": {
+    "func": "status.speedfusionConnectRelay.incomingDevice"
+  },
+  "response": {
+    "stat": "ok"
+  },
+  "status": 200
+}
