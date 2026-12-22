@@ -379,3 +379,27 @@ async def test_get_bandwidth_allowance(token_api: PeplinkAPI) -> None:
         result = await token_api.get_bandwidth_allowance()
     assert result["2"]["1"] == {"enable": False}
     assert any("/api/status.wan.connection.allowance" in u for _, u in sent(m))
+
+
+async def test_api_client_is_created_with_xsrf_protection(admin_api: PeplinkAPI) -> None:
+    """Firmware 8.6.1: a cookie-session POST needs X-Requested-With (issue #19)."""
+    from aioresponses import CallbackResult
+
+    def add_client(url, **kwargs):
+        headers = kwargs.get("headers") or {}
+        if "bauth=c" not in headers.get("Cookie", "") or not headers.get("X-Requested-With"):
+            return CallbackResult(
+                status=401, payload={"stat": "fail", "code": 401, "message": "Unauthorized"}
+            )
+        return CallbackResult(payload={
+            "stat": "ok", "response": {"clientId": "new-id", "clientSecret": "new-sec"}
+        })
+
+    with aioresponses() as m:
+        m.post(f"{BASE}/api/login", payload={"stat": "ok"},
+               headers={"Set-Cookie": "bauth=c; Path=/api"}, repeat=True)
+        m.get(f"{BASE}/api/status", payload={"stat": "ok"}, repeat=True)
+        m.get(f"{BASE}/api/auth.client", payload={"stat": "ok", "response": []}, repeat=True)
+        m.post(f"{BASE}/api/auth.client", callback=add_client, repeat=True)
+        assert await admin_api.connect()
+        assert await admin_api.get_or_create_api_client() == ("new-id", "new-sec")

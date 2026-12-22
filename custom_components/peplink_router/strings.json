@@ -15,7 +15,7 @@
         "sections": {
           "advanced": {
             "name": "Advanced",
-            "description": "Leave these alone unless setup fails. Use a different client name to reuse an API client that already exists on the router (some routers refuse to add a second one). Or enter the client ID and secret of an existing read-write client: the admin login is then not needed.",
+            "description": "Leave these alone unless setup fails. Use a different client name to reuse an API client that already exists on the router. Or enter the client ID and secret of an existing read-write client: the admin login is then not needed.",
             "data": {
               "client_name": "API client name",
               "client_id": "Client ID",
@@ -39,7 +39,7 @@
         "sections": {
           "advanced": {
             "name": "Advanced",
-            "description": "Leave these alone unless setup fails. Use a different client name to reuse an API client that already exists on the router (some routers refuse to add a second one). Or enter the client ID and secret of an existing read-write client: the admin login is then not needed.",
+            "description": "Leave these alone unless setup fails. Use a different client name to reuse an API client that already exists on the router. Or enter the client ID and secret of an existing read-write client: the admin login is then not needed.",
             "data": {
               "client_name": "API client name",
               "client_id": "Client ID",
