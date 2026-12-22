@@ -8,9 +8,13 @@ This is a Home Assistant custom integration (`peplink_router`) for monitoring Pe
 
 ## Dependencies
 
-All `homeassistant.*` imports can be assumed to exist at runtime — do not attempt to install or verify them locally. The integration runs inside Home Assistant which provides these packages.
+All `homeassistant.*` imports can be assumed to exist at runtime — do not attempt to install or verify them locally, except to run `tests_ha/`. The integration runs inside Home Assistant which provides these packages.
 
 ## Development Commands
+
+**Automated tests** (both run in `.github/workflows/tests.yaml`):
+- `pytest` runs `tests/`: recorded router responses through the API code, no Home Assistant needed (`requirements_test.txt`).
+- `pytest tests_ha` runs setup and the config flow inside Home Assistant with the same recordings. Needs Python 3.14 and its own virtual environment; install `tests_ha/requirements.txt` with Home Assistant's `package_constraints.txt`, as the workflow does.
 
 **Run the standalone API test against a real router:**
 ```bash

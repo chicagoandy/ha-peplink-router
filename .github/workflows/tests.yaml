@@ -19,3 +19,18 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements_test.txt
       - run: pytest -v
+
+  home-assistant:
+    name: Home Assistant tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install test requirements
+        run: |
+          pip install -r tests_ha/requirements.txt
+          # pip ignores Home Assistant's own version list, so apply it here.
+          pip install -r tests_ha/requirements.txt -c "$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
+      - run: pytest -v tests_ha
