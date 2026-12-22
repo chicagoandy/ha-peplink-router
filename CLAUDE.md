@@ -85,6 +85,14 @@ Each WAN connection creates a sub-device (via `via_device`) linked to the main r
 - **binary_sensor.py**: One `connection_status` binary sensor per enabled WAN, checking if `message.startswith("Connected")`.
 - **device_tracker.py**: `PeplinkClientTracker` (one per client MAC) + optional `PeplinkGPSTracker` if GPS is available.
 
+### Parked (from the 8.6.1 API doc review, 2026-12-22)
+
+Not started; the user asked to keep these for later.
+1. Site-to-site SpeedFusion profile on/off: `config.pepvpn.profile` (GET, POST `add|replace|remove`, per-profile `enable`) was marked "Deprecate after ." in the 8.6.0 doc but carries no deprecation in 8.6.1 ("Available in 8.6.0 or later"). Would rewrite the profile with `enable` changed. Needs a capture from a router with a site-to-site profile first; the user's BR1 has none.
+2. Log the optional `warning` that `cmd.config.apply` returns from 8.6.1 (it is no longer labelled "API internal testing").
+3. README note: SIM priority writes `cellular.scheme`, which the docs don't describe (they list `simCardScheme`/`preferredSim`); it copies the web admin and was verified on the BR1.
+4. IPsec VPN settings (`config.ipsecvpn`, `config.ipsecvpn.profile`, new in 8.6.1; no status call), only if the user uses IPsec.
+
 ### Key Data Structure Notes
 
 - `wan_status["connection"]` is a list of dicts, each with `"id"` field (integer)
