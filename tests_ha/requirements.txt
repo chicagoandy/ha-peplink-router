@@ -1,0 +1,2 @@
+# Tests that run inside Home Assistant. Match the Home Assistant version.
+pytest-homeassistant==2026.12.3
